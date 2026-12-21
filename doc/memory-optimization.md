@@ -3,10 +3,32 @@
 Findings from measuring and reducing flash, RAM and EEPROM use of the SI4732 HF
 firmware in `hf-si4732/`. Measured 2026-12-18.
 
-All sizes come from **GCC 13.3** (xPack `arm-none-eabi-gcc 13.3.1`) in WSL. The
-README's verified build uses GCC 10.3, which produces somewhat different (slightly
-smaller) code, so treat the numbers as relative. Nothing here has been tested on a
+All sizes come from **GCC 13.3** (xPack `arm-none-eabi-gcc 13.3.1`) in WSL unless
+stated; other versions give different sizes. Nothing here has been tested on a
 radio yet.
+
+## Recommended compiler
+
+**Use xPack `arm-none-eabi-gcc` 13.3.1-1.1**
+(<https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/tag/v13.3.1-1.1>).
+It gives the smallest image for the current Makefile defaults, and the compiler
+flags were tuned with it. The defaults, built with each version (limit 61,440 B):
+
+| xPack GCC | Image | Free |
+|---|---|---|
+| **13.3.1-1.1 (recommended)** | **61,092 B** | **348 B** |
+| 14.2.1-1.1 | 61,144 B | 296 B |
+| 10.3.1-2.3 | 61,200 B | 240 B |
+| 12.3.1-1.2 | 62,128 B | **688 B over: does not link** |
+
+- 10.3, 13.3 and 14.2 are within 108 B of each other, and the order can change with
+  the enabled features. RAM is 2,800 B with all four.
+- Do not use GCC 12 with the defaults.
+- Only these xPack packages were measured. Other packages of the same GCC version
+  (Arm's "10 2021.10", Linux distributions) may ship a different C library and give
+  slightly different sizes.
+- `hf-si4732/Dockerfile` installs whatever GCC Arch Linux currently ships, so its
+  image size is not predictable and was not measured.
 
 ## Summary
 
@@ -365,7 +387,9 @@ turns extra analysis on rather than off, and it is not part of any `-O` level.
 
 ### GCC versions
 
-The same tree built with four xPack GCC versions. "Own flags" is a separate greedy
+For the current defaults see "Recommended compiler" at the top. This older
+comparison was made after change 6, without CW transmit and the three extras: the
+same tree built with four xPack GCC versions. "Own flags" is a separate greedy
 search for each version over the same 22 candidate flags, starting from the
 build without change 6.
 
@@ -382,7 +406,8 @@ build without change 6.
   "own flags" results all include `-fipa-pta` (see above), so 160–210 B of their
   lead depends on it.
 - GCC 12 makes the biggest code here, by about 1 KB.
-- Changing compiler is not worth it. The Makefile builds with all of them.
+- Moving away from GCC 13.3 is not worth it. The Makefile works with all four, but
+  the current defaults do not fit with GCC 12.
 
 **Unused feature modules cost nothing.** `cecgps`, `cecaprs`, `ceccat`, `cecrtty` and
 `minmea` are always compiled, but nothing outside them calls in, so LTO drops them.

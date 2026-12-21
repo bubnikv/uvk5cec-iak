@@ -13,11 +13,18 @@ See: http://www.hamskey.com/
 
 This tree reuses the parent `external/` directory.
 
+**Recommended compiler:** xPack `arm-none-eabi-gcc`
+[13.3.1-1.1](https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/tag/v13.3.1-1.1).
+It gives the smallest image: 61,092 of 61,440 bytes with the default features. xPack
+GCC 10.3.1 and 14.2.1 also fit; GCC 12.3.1 does not. See
+[doc/memory-optimization.md](../doc/memory-optimization.md).
+
 ### Windows (cmd)
 
 ```bat
 mklink /J external ..\external
-set PATH=C:\Program Files (x86)\GNU Arm Embedded Toolchain\10 2021.10\bin;%PATH%
+rem adjust to where you unpacked the compiler
+set PATH=C:\xpack-arm-none-eabi-gcc-13.3.1-1.1\bin;%PATH%
 set PATH=C:\Program Files (x86)\GnuWin32\bin;%PATH%
 make
 ```
@@ -25,8 +32,14 @@ make
 ### Linux / macOS
 
 ```bash
+export PATH=/path/to/xpack-arm-none-eabi-gcc-13.3.1-1.1/bin:$PATH
 ln -s ../external external
 make
 ```
 
-Verified build on 2026-09-15 (produces `firmware.bin`).
+On Linux and macOS, first convert the backslashes in the `#include "driver\x.h"` paths
+to forward slashes; the sources do not build there as they are.
+
+The original source was verified to build on 2026-09-15 with GCC 10.3 (produces
+`firmware.bin`). The current defaults were built with xPack GCC 13.3.1 in WSL on
+2026-12-21; they have not been tested on a radio yet.
