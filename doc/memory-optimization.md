@@ -60,7 +60,7 @@ RAM was never under pressure (about 3 KB of 16 KB). Flash is the constraint.
 
 ## Where the flash goes
 
-Largest items in the current LTO build (57,556 B):
+Largest items in the LTO build after change 6 (57,556 B, without CW transmit):
 
 | Item | Bytes | Notes |
 |---|---|---|
@@ -98,6 +98,9 @@ Largest items in the current LTO build (57,556 B):
 - The patch cannot be moved into the stock EEPROM: it doesn't fit.
 
 ## Changes made
+
+The PC checks described below can be rerun with `hf-si4732/tests/run_all.sh`; see
+`hf-si4732/tests/README.md`.
 
 ### 1. Band table `swband` made `const` (`cec_radio.c`)
 
@@ -336,7 +339,8 @@ block in `driver/aes.c`). CHIRP does not use this. With the switch off:
 It also fixes a bug: with a custom key stored, `SETTINGS_InitEEPROM` returned
 before loading the KD8CEC settings (CW tone, HF dual watch and volume, live seek,
 the CW settings), so they were never loaded. Without the lock that return is gone.
-With `ENABLE_UART_AES_LOCK=1` the behaviour, bug included, is unchanged.
+With `ENABLE_UART_AES_LOCK=1` the behaviour, bug included, is unchanged. The main
+firmware's `settings.c` (repo root) has the same early return and is not changed.
 
 **Verified:**
 - With `ENABLE_UART_AES_LOCK=1` the firmware is byte-identical to the build
@@ -424,13 +428,14 @@ library and libgcc code that remains about 200 B.
 
 Each switch was turned off on its own. The first three rows are measured against
 the 57,084 B build (after change 8), the others against the 57,556 B build. VOX
-and flashlight are already off (see change 5).
+and flashlight are already off (see change 5). With the current defaults (61,092 B),
+`ENABLE_AM_FIX=0` saves 664 B and `ENABLE_RSSI_BAR=0` 256 B.
 
 | Switch off | Flash saved | Effect |
 |---|---|---|
-| `ENABLE_UART` | 1,544 B (+548 B RAM) | No programming from the PC (CHIRP); also needed by the digital modes |
+| `ENABLE_UART` | 1,544 B (+548 B RAM) | No programming from the PC (CHIRP); also needed by the digital modes. With CW transmit it only links if `ENABLE_CEC_CW_EXTKEY=0` too: the mic-jack key code calls `UART_Init`. Keypad keying only: 60,448 B with UART, 59,108 B without |
 | `ENABLE_AM_FIX` | 488 B | Worse VHF AM (airband) reception on the BK4819 |
-| `ENABLE_RSSI_BAR` | 224 B | RSSI bar lost |
+| `ENABLE_RSSI_BAR` | 224 B | Signal bar lost on the BK4819 (VHF/UHF) main screen only; the HF screen draws its own |
 | `ENABLE_COPY_CHAN_TO_VFO` | 136 B | Feature lost |
 | `ENABLE_BIG_FREQ` | 124 B | Big frequency digits lost |
 | `ENABLE_WIDE_RX` | 60 B | Feature lost |
@@ -455,11 +460,11 @@ not from a build.
 
 Built with the same toolchain and settings.
 
-| | Root (CEC_0.3V) | HF build now |
-|---|---|---|
-| Flash (limit 61,440 B) | 61,256 B (184 B free) | 56,484 B (4,956 B free) |
-| RAM (data + bss) | 2,692 B | 2,716 B |
-| EEPROM | the full 8 KB map | the same 8 KB map |
+| | Root (CEC_0.3V) | HF build without CW and the extras | HF build, Makefile defaults |
+|---|---|---|---|
+| Flash (limit 61,440 B) | 61,256 B (184 B free) | 56,484 B (4,956 B free) | 61,092 B (348 B free) |
+| RAM (data + bss) | 2,692 B | 2,716 B | 2,800 B |
+| EEPROM | the full 8 KB map | the same 8 KB map | the same 8 KB map |
 
 - **EEPROM:** both trees use the same layout. The root's extra settings (spectrum,
   SSTV configuration, CW memories) sit in CEC areas the HF tree also reserves. The
@@ -474,7 +479,10 @@ Built with the same toolchain and settings.
 - **Not linked even in the root:** `ceccat`, `cecrtty`, `cecgps`, `cecswuart` and
   `cecwsprsend` (no callers), so there is nothing to port.
 
-### Root features missing from the HF build
+### Root features and their cost in the HF build
+
+CW transmit, scan ranges, the audio bar and the frequency-calibration menu are now on
+by default; the others are missing from the HF build.
 
 Most of these transmit through the BK4819, so they work on VHF/UHF, not HF.
 "Measured" means the HF build (57,556 B baseline) was rebuilt with the feature
@@ -482,7 +490,7 @@ switched on. Estimates are scaled from root builds without LTO.
 
 | Feature | Notes | Cost in the HF build |
 |---|---|---|
-| CW transmit, keyer, memories, and display of keyed characters | Paddle or key on the mic jack (ADC channel 3), or PTT and MENU. The root's "CW decode" shows what you key; it does not decode received audio. | +3,104 B with the CW defaults, +4,172 B with everything (measured; see the CW section) |
+| CW transmit, keyer, memories, and display of keyed characters | Paddle or key on the mic jack (ADC channel 3), or PTT and MENU. The root's "CW decode" shows what you key; it does not decode received audio. | +3,104 B without the display and the panel, +4,172 B with everything (measured; see the CW section) |
 | SSTV transmit | From the menu | +1,572 B (measured, `ENABLE_CEC_SSTV=1`) |
 | Digital modes over the USB cable (FT8/FT4/WSPR) and remote control | The PC drives the radio, which transmits on VHF/UHF; needs UART | ~2.9 KB (estimate; `cecdigital.c` is not in the HF tree) |
 | Spectrum with waterfall | F+5, BK4819 band | ~1.6 KB (estimate; `cecspectrum.c` is not in the HF tree) |
@@ -491,24 +499,44 @@ switched on. Estimates are scaled from root builds without LTO.
 | CW "expert" mode, high-voltage check, SSTV/APRS sidetone | | ~156 B, ~60 B, ~8 B (root measurements) |
 | FM radio on the BK1080 (`cecfmradio.c`) | Not applicable: the SI4732 mod removes the BK1080, and the HF build already does FM on the SI4732 | — |
 
-### What fits in the HF build now (4,956 B free)
+### What fits in the HF build
 
-Measured after change 11.
+Measured after change 11. First, from the build without CW and the extras (4,956 B
+free). "Reduced CW" is CW transmit without the keyed-character display and with the
+plain quick-send screen.
 
 | Combination | Flash | Free |
 |---|---|---|
 | Scan ranges + audio bar + frequency-calibration menu | 57,236 B | 4,204 B |
 | SSTV transmit | 57,916 B | 3,524 B |
 | SSTV + scan ranges + audio bar + frequency-calibration menu | 58,736 B | 2,704 B |
-| CW transmit, no display, plain quick-send screen | 59,296 B | 2,144 B |
+| Reduced CW | 59,296 B | 2,144 B |
 | CW transmit, everything, keypad keying only | 59,612 B | 1,828 B |
-| CW transmit defaults + display | 60,048 B | 1,392 B |
+| Reduced CW + display | 60,048 B | 1,392 B |
 | CW keying only (both key types, no memories) + SSTV | 60,220 B | 1,220 B |
-| CW transmit defaults, keypad keying only + SSTV | 60,252 B | 1,188 B |
+| Reduced CW, keypad keying only + SSTV | 60,252 B | 1,188 B |
 | CW transmit, everything (display + memory panel) | 60,336 B | 1,104 B |
-| CW transmit defaults + SSTV | 60,868 B | 572 B |
-| CW transmit defaults + display + SSTV | 61,620 B | **180 B over** |
+| Reduced CW + SSTV | 60,868 B | 572 B |
+| Reduced CW + display + SSTV | 61,620 B | **180 B over** |
 | CW transmit, everything + SSTV | 61,904 B | **464 B over** |
+
+With CW transmit complete, which is the default:
+
+| CW everything, and … | Flash | Free |
+|---|---|---|
+| nothing else | 60,336 B | 1,104 B |
+| frequency-calibration menu | 60,496 B | 944 B |
+| scan ranges | 60,596 B | 844 B |
+| audio bar | 60,640 B | 800 B |
+| **all three (the Makefile defaults)** | **61,092 B** | **348 B** |
+| SSTV, without AM fix | 61,240 B | 200 B |
+| SSTV + frequency-calibration menu, without AM fix | 61,416 B | 24 B |
+| SSTV, without AM fix and RSSI bar | 60,928 B | 512 B |
+| SSTV + frequency-calibration menu, without AM fix and RSSI bar | 61,100 B | 340 B |
+| SSTV + scan ranges, without AM fix and RSSI bar | 61,236 B | 204 B |
+| SSTV + audio bar, without AM fix and RSSI bar | 61,320 B | 120 B |
+| SSTV, without RSSI bar | 61,552 B | **112 B over** |
+| SSTV + all three, without AM fix | 61,996 B | **556 B over** |
 
 See the next section for the CW parts. Moving the SSB patch to a larger EEPROM
 (≈7.7 KB freed) makes room for full CW, SSTV, the spectrum waterfall and the small
@@ -532,11 +560,11 @@ type sizes below.
 
 | DECODE | MEMORY | Flash | vs. limit |
 |---|---|---|---|
-| 1 | 1 (+ panel) | 61,008 B | 432 B free |
+| 1 | 1 (+ panel, the default) | 61,008 B | 432 B free |
 | 1 | 1 (plain screen) | 60,736 B | 704 B free |
 | 1 | 0 | 60,244 B | 1,196 B free |
 | 0 | 1 (+ panel) | 60,380 B | 1,060 B free |
-| 0 | 1 (plain screen, the default) | 59,932 B | 1,508 B free |
+| 0 | 1 (plain screen) | 59,932 B | 1,508 B free |
 | 0 | 0 | 59,304 B | 2,136 B free |
 
 Every combination now fits. Turning off the mic-jack key (below) saves another
@@ -554,11 +582,11 @@ least one of KEYPAD and EXTKEY must stay on.
 | `ENABLE_CEC_CW_EXTKEY` | Key types E-PD / E-ST: paddle or straight key on the mic jack, read with the ADC. This also switches the mic-jack pin between UART and ADC, and starts TX by itself when the paddle is touched. |
 | `ENABLE_CEC_CW_ADC_MENU` | Menu items `CW AD1`–`AD4`, which set the ADC thresholds for the mic-jack key. Without them the stored values are used, or the defaults 3390 / 3580 / 3680 / 3750 if none were stored, which suit the usual 10K / 20K resistor key. |
 
-Measured with the CW defaults (no display, memories with the plain screen):
+Measured with reduced CW (no display, memories with the plain screen):
 
 | Build | Flash | vs. limit |
 |---|---|---|
-| All key types, calibration menu (default) | 59,932 B | 1,508 B free |
+| All key types, calibration menu | 59,932 B | 1,508 B free |
 | Keypad types off | 59,920 B | 1,520 B free |
 | Calibration menu off | 59,776 B | 1,664 B free |
 | Keypad types and calibration menu off | 59,764 B | 1,676 B free |
@@ -566,6 +594,13 @@ Measured with the CW defaults (no display, memories with the plain screen):
 | Keypad keying only, memories off | 58,636 B | 2,804 B free |
 | External key only, memories off | 59,272 B | 2,168 B free |
 
+- **An external key type blocks the programming cable.** The mic-jack key and the
+  cable's receive line share pin PA8. With E-PD or E-ST selected, using any CW mode
+  switches the pin to the ADC, and it stays there after leaving CW, because
+  `InitRX1Mode` looks only at the key type. The radio then no longer hears the PC
+  until it is restarted outside a CW mode, or a keypad key type is chosen while in a
+  CW mode. The original source does the same. Found by reading the code, not tried on
+  a radio.
 - The keypad key types cost almost nothing (two key reads); dropping them only
   makes sense to remove the choice.
 - The external key costs 648 B in all: ADC reading, pin switching, the
@@ -590,7 +625,9 @@ Notes:
 ## Hardware test checklist for the changes made
 
 - **Programming cable (change 11):** read the radio with CHIRP, change a channel,
-  write it back, and check it. If a custom AES key was ever stored, check that
+  write it back, and check it. Do this with a keypad key type (K-PD or K-ST), or
+  right after switching on outside CW: an external key type blocks the cable once a
+  CW mode has been used (see the key types above). If a custom AES key was ever stored, check that
   the CW tone and HF dual settings now keep their values after power off and on.
 - **Menu values (change 10):** step through every menu item, in and out of the
   sub-menu, and check each value is shown as before (On/Off items, TX power,
