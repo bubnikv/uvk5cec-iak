@@ -29,6 +29,12 @@ set PATH=C:\Program Files (x86)\GnuWin32\bin;%PATH%
 make
 ```
 
+GNU Make from Strawberry Perl works too: add `C:\Strawberry\c\bin` to `PATH` instead of
+the GnuWin32 folder and run `gmake`.
+
+`firmware.packed.bin`, needed only by Quansheng's own upload program, is built when
+Python and its `crcmod` module are installed (`pip install crcmod`).
+
 ### Linux / macOS
 
 ```bash
@@ -41,5 +47,6 @@ On Linux and macOS, first convert the backslashes in the `#include "driver\x.h"`
 to forward slashes; the sources do not build there as they are.
 
 The original source was verified to build on 2026-09-15 with GCC 10.3 (produces
-`firmware.bin`). The current defaults were built with xPack GCC 13.3.1 in WSL on
-2026-12-21; they have not been tested on a radio yet.
+`firmware.bin`). The current defaults were built with xPack GCC 13.3.1 on 2026-12-21, on
+Windows (with `gmake` 4.4.1) and in WSL, giving identical `firmware.bin` files. They have
+not been tested on a radio yet.
