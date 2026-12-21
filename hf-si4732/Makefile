@@ -5,16 +5,17 @@
 
 # ---- STOCK QUANSHENG FERATURES ----
 ENABLE_UART                   ?= 1
+ENABLE_UART_AES_LOCK          ?= 0	#Programming lock: a custom AES key in EEPROM 0x0F30 blocks PC reads/writes until the PC answers a challenge. CHIRP does not use it.
 ENABLE_AIRCOPY                ?= 0
 ENABLE_FMRADIO                ?= 0
 ENABLE_NOAA                   ?= 0
 ENABLE_VOICE                  ?= 0
-ENABLE_VOX                    ?= 1
+ENABLE_VOX                    ?= 0	#Disabled to save flash (~730 B)
 ENABLE_ALARM                  ?= 0
 ENABLE_TX1750                 ?= 0
 ENABLE_PWRON_PASSWORD         ?= 0
 ENABLE_DTMF_CALLING           ?= 0	#Default Disabled by KD8CEC
-ENABLE_FLASHLIGHT             ?= 1
+ENABLE_FLASHLIGHT             ?= 0	#Disabled: flashlight LED replaced by HF connector on this hardware
 
 # ---- KD8CEC WORK -------------------------------------------------
 # ---- STOCK QUANSHENG FERATURES for Reduce Usage Flash memroy ----
@@ -29,12 +30,24 @@ ENABLE_UPDOWN_CODE            ?= 0
 #--- ADDED
 ENABLE_HAMBAND_TX_CONTROL     ?= 1
 ENABLE_CEC_SSTV				  ?= 0
-ENABLE_CEC_CWTX				  ?= 0
+ENABLE_CEC_CWTX				  ?= 1
 ENABLE_CEC_CAT                ?= 0
 ENABLE_CEC_RTTY               ?= 0
 ENABLE_CEC_APRS               ?= 0
 ENABLE_CEC_FT4_FT8            ?= 0
-ENABLE_CEC_CW_DECODE          ?= 0
+# CW TX parts (only with ENABLE_CEC_CWTX=1), see cecmorse.c:
+#   DECODE = show the characters being keyed, save them as DX call / QSO text
+#   MEMORY = send stored text: quick send (* then 0-9), UP/DOWN = DX call / my call
+ENABLE_CEC_CW_DECODE          ?= 1
+ENABLE_CEC_CW_MEMORY          ?= 1
+#   MEMORY_PANEL = quick-send screen shows DX call and which messages are stored
+ENABLE_CEC_CW_MEMORY_PANEL    ?= 1
+#   KEYPAD   = key types K-PD / K-ST: keying with PTT (dit) and MENU (dah)
+#   EXTKEY   = key types E-PD / E-ST: paddle or straight key on the mic jack (ADC)
+#   ADC_MENU = menu items CW AD1-AD4 to calibrate the mic-jack key (needs EXTKEY)
+ENABLE_CEC_CW_KEYPAD          ?= 1
+ENABLE_CEC_CW_EXTKEY          ?= 1
+ENABLE_CEC_CW_ADC_MENU        ?= 1
 
 # ---- END OF KD8CEC WORK ------------------------------------------
 # ---- CUSTOM MODS ----
@@ -44,7 +57,7 @@ ENABLE_CUSTOM_MENU_LAYOUT     ?= 1
 ENABLE_KEEP_MEM_NAME          ?= 1
 ENABLE_WIDE_RX                ?= 1
 ENABLE_TX_WHEN_AM             ?= 1
-ENABLE_F_CAL_MENU             ?= 0
+ENABLE_F_CAL_MENU             ?= 1
 ENABLE_CTCSS_TAIL_PHASE_SHIFT ?= 0
 ENABLE_BOOT_BEEPS             ?= 0
 ENABLE_SHOW_CHARGE_LEVEL      ?= 0
@@ -54,13 +67,13 @@ ENABLE_AM_FIX                 ?= 1
 ENABLE_SQUELCH_MORE_SENSITIVE ?= 1
 ENABLE_FASTER_CHANNEL_SCAN    ?= 1
 ENABLE_RSSI_BAR               ?= 1
-ENABLE_AUDIO_BAR              ?= 0
+ENABLE_AUDIO_BAR              ?= 1
 ENABLE_COPY_CHAN_TO_VFO       ?= 1
 ENABLE_SPECTRUM               ?= 0 	#DEFAULT 1 VERSION 0.1P CHANGED 0
 ENABLE_REDUCE_LOW_MID_TX_POWER?= 0
 ENABLE_BYP_RAW_DEMODULATORS   ?= 0
 ENABLE_BLMIN_TMP_OFF          ?= 0
-ENABLE_SCAN_RANGES            ?= 0
+ENABLE_SCAN_RANGES            ?= 1
 
 # ---- DEBUGGING ----
 ENABLE_AM_FIX_SHOW_DATA       ?= 0
@@ -72,6 +85,8 @@ ENABLE_CLANG                  ?= 0
 ENABLE_SWD                    ?= 0
 ENABLE_OVERLAY                ?= 0
 ENABLE_LTO                    ?= 1
+# 1 = helper/tiny_printf.c (saves ~1.2 KB), 0 = full external/printf library
+ENABLE_TINY_PRINTF            ?= 1
 
 
 #---- FIXED OPTION FOR REDUCE PROGRAM MEMORY
@@ -115,7 +130,11 @@ OBJS += init.o
 ifeq ($(ENABLE_OVERLAY),1)
 	OBJS += sram-overlay.o
 endif
-OBJS += external/printf/printf.o
+ifeq ($(ENABLE_TINY_PRINTF),1)
+	OBJS += helper/tiny_printf.o
+else
+	OBJS += external/printf/printf.o
+endif
 
 #################### ADDED BY KD8CEC  ###################
 # IF YOU USE THIS FUNCTION, COPY BELOW TO OTHER FIRMWARE#
@@ -142,7 +161,7 @@ OBJS += cec_radio.o
 
 # Drivers
 OBJS += driver/adc.o
-ifeq ($(ENABLE_UART),1)
+ifeq ($(ENABLE_UART)$(ENABLE_UART_AES_LOCK),11)
 	OBJS += driver/aes.o
 endif
 OBJS += driver/backlight.o
@@ -203,6 +222,7 @@ OBJS += dcs.o
 OBJS += font.o
 OBJS += frequencies.o
 OBJS += functions.o
+OBJS += helper/aeabi_div.o
 OBJS += helper/battery.o
 OBJS += helper/boot.o
 OBJS += misc.o
@@ -278,7 +298,18 @@ endif
 
 CFLAGS =
 ifeq ($(ENABLE_CLANG),0)
-	CFLAGS += -Os -mcpu=cortex-m0 -fno-builtin -fshort-enums -fno-delete-null-pointer-checks -std=c11 -MMD
+	# -fno-builtin removed: no source file defines its own memset/strlen/etc., and letting
+	# GCC treat them as builtins saves ~80 bytes.
+	CFLAGS += -Os -mcpu=cortex-m0 -fshort-enums -fno-delete-null-pointer-checks -std=c11 -MMD
+	# Keep basic blocks in source order instead of reordering them for speed: ~190 bytes smaller.
+	CFLAGS += -fno-reorder-blocks
+	# Optimizations that make this firmware bigger on Cortex-M0 (jump threading, loop
+	# invariant motion, argument splitting, ...). Found by a flag search with GCC 13.3:
+	# together 1,120 bytes smaller. They only turn optimizations off, so behaviour is
+	# unchanged; -fno-strict-aliasing also makes type-punning code safe.
+	CFLAGS += -fno-tree-dominator-opts -fno-ipa-sra -fno-tree-forwprop
+	CFLAGS += -fno-move-loop-invariants -fno-tree-loop-im -fno-partial-inlining
+	CFLAGS += -fno-strict-aliasing -fno-schedule-insns2
 	#CFLAGS += -Os -Wall -Werror -mcpu=cortex-m0 -fno-builtin -fshort-enums -fno-delete-null-pointer-checks -std=c2x -MMD
 	#CFLAGS += -Os -Wall -Werror -mcpu=cortex-m0 -fno-builtin -fshort-enums -fno-delete-null-pointer-checks -std=c11 -MMD
 	#CFLAGS += -Os -Wall -Werror -mcpu=cortex-m0 -fno-builtin -fshort-enums -fno-delete-null-pointer-checks -std=c99 -MMD
@@ -377,8 +408,29 @@ endif
 ifeq ($(ENABLE_CEC_FT4_FT8),1)
 CFLAGS += -DENABLE_CEC_FT4_FT8
 endif
-ifeq ($(ENABLE_CEC_CW_DECOD),1)
-CFLAGS += -DENABLE_CEC_CW_DECOD
+ifeq ($(ENABLE_CEC_CW_DECODE),1)
+CFLAGS += -DENABLE_CEC_CW_DECODE
+endif
+ifeq ($(ENABLE_CEC_CW_MEMORY),1)
+CFLAGS += -DENABLE_CEC_CW_MEMORY
+endif
+ifeq ($(ENABLE_CEC_CW_MEMORY_PANEL),1)
+CFLAGS += -DENABLE_CEC_CW_MEMORY_PANEL
+endif
+ifeq ($(ENABLE_CEC_CWTX),1)
+ifneq ($(ENABLE_CEC_CW_KEYPAD)$(ENABLE_CEC_CW_EXTKEY),00)
+else
+$(error CW TX needs ENABLE_CEC_CW_KEYPAD=1 or ENABLE_CEC_CW_EXTKEY=1)
+endif
+endif
+ifeq ($(ENABLE_CEC_CW_KEYPAD),1)
+CFLAGS += -DENABLE_CEC_CW_KEYPAD
+endif
+ifeq ($(ENABLE_CEC_CW_EXTKEY),1)
+CFLAGS += -DENABLE_CEC_CW_EXTKEY
+ifeq ($(ENABLE_CEC_CW_ADC_MENU),1)
+CFLAGS += -DENABLE_CEC_CW_ADC_MENU
+endif
 endif
 
 # END OF KD8CEC WORK
@@ -400,6 +452,9 @@ ifeq ($(ENABLE_FMRADIO),1)
 endif
 ifeq ($(ENABLE_UART),1)
 	CFLAGS += -DENABLE_UART
+	ifeq ($(ENABLE_UART_AES_LOCK),1)
+		CFLAGS += -DENABLE_UART_AES_LOCK
+	endif
 endif
 ifeq ($(ENABLE_BIG_FREQ),1)
 	CFLAGS  += -DENABLE_BIG_FREQ

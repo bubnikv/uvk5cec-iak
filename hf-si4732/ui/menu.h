@@ -25,8 +25,11 @@
 
 typedef struct {
 	const char  name[7];    // menu display area only has room for 6 characters
-	VOICE_ID_t  voice_id;
 	uint8_t     menu_id;
+	uint8_t     value_list; // MENU_VALUES_*: the list of strings the value is shown from, or 0
+#ifdef ENABLE_VOICE
+	VOICE_ID_t  voice_id;   // no voice prompts without ENABLE_VOICE: saves a byte per item
+#endif
 } t_menu_item;
 
 enum

@@ -14,6 +14,7 @@
  *     limitations under the License.
  */
 
+#include <stddef.h>
 #include <string.h>
 
 #include "app/dtmf.h"
@@ -38,45 +39,117 @@ static const uint32_t gDefaultFrequencyTable[] =
 
 EEPROM_Config_t gEeprom = { 0 };
 
+// Settings that are one byte in EEPROM and one byte in gEeprom, loaded as
+// "value < limit ? value : default" and saved unchanged. SETTINGS_InitEEPROM and
+// SETTINGS_SaveSettings apply this table to each 8-byte EEPROM block they read or
+// write; everything else (packed bits, scaled values, ranges with a lower bound,
+// variables outside gEeprom) is still handled in code.
+typedef struct {
+	uint8_t addr;	// EEPROM address - 0x0E70
+	uint8_t field;	// offsetof(EEPROM_Config_t, field)
+	uint8_t limit;	// valid values are 0 .. limit-1; 0 = any value is valid
+	uint8_t def;	// value used when the stored one is not valid
+} SettingsByte_t;
+
+// The field must be one byte at an offset below 256 (checked at compile time).
+#define SETTINGS_BYTE(address, member, lim, dflt)                                            \
+	{ (address) - 0x0E70,                                                                    \
+	  offsetof(EEPROM_Config_t, member)                                                      \
+	    + 0 * sizeof(struct { int one_byte : (sizeof(gEeprom.member) == 1) ? 1 : -1; })     \
+	    + 0 * sizeof(struct { int below_256 : (offsetof(EEPROM_Config_t, member) < 256) ? 1 : -1; }), \
+	  (lim), (dflt) }
+
+static const SettingsByte_t gSettingsBytes[] =
+{
+	SETTINGS_BYTE(0x0E70, CHAN_1_CALL,              MR_CHANNEL_LAST + 1, MR_CHANNEL_FIRST),
+	SETTINGS_BYTE(0x0E71, SQUELCH_LEVEL,            10, 1),
+	SETTINGS_BYTE(0x0E72, TX_TIMEOUT_TIMER,         11, 1),
+#ifdef ENABLE_NOAA
+	SETTINGS_BYTE(0x0E73, NOAA_AUTO_SCAN,           2, false),
+#endif
+	SETTINGS_BYTE(0x0E74, KEY_LOCK,                 2, false),
+#ifdef ENABLE_VOX
+	SETTINGS_BYTE(0x0E75, VOX_SWITCH,               2, false),
+	SETTINGS_BYTE(0x0E76, VOX_LEVEL,                10, 1),
+#endif
+	SETTINGS_BYTE(0x0E77, MIC_SENSITIVITY,          5, 4),
+
+	SETTINGS_BYTE(0x0E79, CHANNEL_DISPLAY_MODE,     4, MDF_FREQUENCY),	// 4 instead of 3 - extra display mode
+	SETTINGS_BYTE(0x0E7A, CROSS_BAND_RX_TX,         3, CROSS_BAND_OFF),
+	SETTINGS_BYTE(0x0E7B, BATTERY_SAVE,             5, 4),
+	SETTINGS_BYTE(0x0E7C, DUAL_WATCH,               3, DUAL_WATCH_CHAN_A),
+	SETTINGS_BYTE(0x0E7D, BACKLIGHT_TIME,           ARRAY_SIZE(gSubMenu_BACKLIGHT), 3),
+	SETTINGS_BYTE(0x0E7E, TAIL_TONE_ELIMINATION,    2, false),
+	SETTINGS_BYTE(0x0E7F, VFO_OPEN,                 2, true),
+
+	// 0x0E80 block: loaded here, saved by SETTINGS_SaveVfoIndices
+	SETTINGS_BYTE(0x0E80, ScreenChannel[0],         LAST_CHANNEL, FREQ_CHANNEL_FIRST + BAND6_400MHz),
+	SETTINGS_BYTE(0x0E81, MrChannel[0],             MR_CHANNEL_LAST + 1, MR_CHANNEL_FIRST),
+	SETTINGS_BYTE(0x0E83, ScreenChannel[1],         LAST_CHANNEL, FREQ_CHANNEL_FIRST + BAND6_400MHz),
+	SETTINGS_BYTE(0x0E84, MrChannel[1],             MR_CHANNEL_LAST + 1, MR_CHANNEL_FIRST),
+
+	SETTINGS_BYTE(0x0E91, KEY_1_SHORT_PRESS_ACTION, ACTION_OPT_LEN, ACTION_OPT_MONITOR),
+	SETTINGS_BYTE(0x0E92, KEY_1_LONG_PRESS_ACTION,  ACTION_OPT_LEN, ACTION_OPT_NONE),
+	SETTINGS_BYTE(0x0E93, KEY_2_SHORT_PRESS_ACTION, ACTION_OPT_LEN, ACTION_OPT_SCAN),
+	SETTINGS_BYTE(0x0E94, KEY_2_LONG_PRESS_ACTION,  ACTION_OPT_LEN, ACTION_OPT_NONE),
+	SETTINGS_BYTE(0x0E95, SCAN_RESUME_MODE,         3, SCAN_RESUME_CO),
+	SETTINGS_BYTE(0x0E97, POWER_ON_DISPLAY_MODE,    4, POWER_ON_DISPLAY_MODE_VOLTAGE),
+
+	SETTINGS_BYTE(0x0EA9, ROGER,                    3, ROGER_MODE_OFF),
+	SETTINGS_BYTE(0x0EAA, REPEATER_TAIL_TONE_ELIMINATION, 11, 0),
+	SETTINGS_BYTE(0x0EAB, TX_VFO,                   2, 0),
+
+	SETTINGS_BYTE(0x0ED0, DTMF_SIDE_TONE,           2, true),
+#ifdef ENABLE_DTMF_CALLING
+	SETTINGS_BYTE(0x0ED3, DTMF_DECODE_RESPONSE,     4, 0),
+	SETTINGS_BYTE(0x0EDA, PERMIT_REMOTE_KILL,       2, true),
+#endif
+
+	SETTINGS_BYTE(0x0F18, SCAN_LIST_DEFAULT,        3, 0),	// we now have 'all' channel scan option
+	SETTINGS_BYTE(0x0F19, SCAN_LIST_ENABLED[0],     2, false),
+	SETTINGS_BYTE(0x0F1A, SCANLIST_PRIORITY_CH1[0], 0, 0),
+	SETTINGS_BYTE(0x0F1B, SCANLIST_PRIORITY_CH2[0], 0, 0),
+	SETTINGS_BYTE(0x0F1C, SCAN_LIST_ENABLED[1],     2, false),
+	SETTINGS_BYTE(0x0F1D, SCANLIST_PRIORITY_CH1[1], 0, 0),
+	SETTINGS_BYTE(0x0F1E, SCANLIST_PRIORITY_CH2[1], 0, 0),
+};
+
+// Load (bLoad) or save the table entries that fall in the 8-byte block at Address.
+static void SETTINGS_TableBlock(uint16_t Address, uint8_t *pData, bool bLoad)
+{
+	const unsigned int base = Address - 0x0E70;
+	for (const SettingsByte_t *p = gSettingsBytes; p < gSettingsBytes + ARRAY_SIZE(gSettingsBytes); p++)
+	{
+		const unsigned int i = p->addr - base;
+		if (i >= 8)
+			continue;
+		uint8_t *pField = (uint8_t *)&gEeprom + p->field;
+		if (bLoad)
+			*pField = (p->limit == 0 || pData[i] < p->limit) ? pData[i] : p->def;
+		else
+			pData[i] = *pField;
+	}
+}
+
 void SETTINGS_InitEEPROM(void)
 {
 	uint8_t Data[16] = {0};
 	// 0E70..0E77
 	EEPROM_ReadBuffer(0x0E70, Data, 8);
-	gEeprom.CHAN_1_CALL          = IS_MR_CHANNEL(Data[0]) ? Data[0] : MR_CHANNEL_FIRST;
-	gEeprom.SQUELCH_LEVEL        = (Data[1] < 10) ? Data[1] : 1;
-	gEeprom.TX_TIMEOUT_TIMER     = (Data[2] < 11) ? Data[2] : 1;
-	#ifdef ENABLE_NOAA
-		gEeprom.NOAA_AUTO_SCAN   = (Data[3] <  2) ? Data[3] : false;
-	#endif
-	gEeprom.KEY_LOCK             = (Data[4] <  2) ? Data[4] : false;
-	#ifdef ENABLE_VOX
-		gEeprom.VOX_SWITCH       = (Data[5] <  2) ? Data[5] : false;
-		gEeprom.VOX_LEVEL        = (Data[6] < 10) ? Data[6] : 1;
-	#endif
-	gEeprom.MIC_SENSITIVITY      = (Data[7] <  5) ? Data[7] : 4;
+	SETTINGS_TableBlock(0x0E70, Data, true);
 
 	// 0E78..0E7F
 	EEPROM_ReadBuffer(0x0E78, Data, 8);
+	SETTINGS_TableBlock(0x0E78, Data, true);
 	gEeprom.BACKLIGHT_MAX 		  = (Data[0] & 0xF) <= 10 ? (Data[0] & 0xF) : 10;
 	gEeprom.BACKLIGHT_MIN 		  = (Data[0] >> 4) < gEeprom.BACKLIGHT_MAX ? (Data[0] >> 4) : 0;
 #ifdef ENABLE_BLMIN_TMP_OFF
 	gEeprom.BACKLIGHT_MIN_STAT	  = BLMIN_STAT_ON;
 #endif
-	gEeprom.CHANNEL_DISPLAY_MODE  = (Data[1] < 4) ? Data[1] : MDF_FREQUENCY;    // 4 instead of 3 - extra display mode
-	gEeprom.CROSS_BAND_RX_TX      = (Data[2] < 3) ? Data[2] : CROSS_BAND_OFF;
-	gEeprom.BATTERY_SAVE          = (Data[3] < 5) ? Data[3] : 4;
-	gEeprom.DUAL_WATCH            = (Data[4] < 3) ? Data[4] : DUAL_WATCH_CHAN_A;
-	gEeprom.BACKLIGHT_TIME        = (Data[5] < ARRAY_SIZE(gSubMenu_BACKLIGHT)) ? Data[5] : 3;
-	gEeprom.TAIL_TONE_ELIMINATION = (Data[6] < 2) ? Data[6] : false;
-	gEeprom.VFO_OPEN              = (Data[7] < 2) ? Data[7] : true;
 
 	// 0E80..0E87
 	EEPROM_ReadBuffer(0x0E80, Data, 8);
-	gEeprom.ScreenChannel[0]   = IS_VALID_CHANNEL(Data[0]) ? Data[0] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-	gEeprom.ScreenChannel[1]   = IS_VALID_CHANNEL(Data[3]) ? Data[3] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
-	gEeprom.MrChannel[0]       = IS_MR_CHANNEL(Data[1])    ? Data[1] : MR_CHANNEL_FIRST;
-	gEeprom.MrChannel[1]       = IS_MR_CHANNEL(Data[4])    ? Data[4] : MR_CHANNEL_FIRST;
+	SETTINGS_TableBlock(0x0E80, Data, true);
 	gEeprom.FreqChannel[0]     = IS_FREQ_CHANNEL(Data[2])  ? Data[2] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
 	gEeprom.FreqChannel[1]     = IS_FREQ_CHANNEL(Data[5])  ? Data[5] : (FREQ_CHANNEL_FIRST + BAND6_400MHz);
 #ifdef ENABLE_NOAA
@@ -113,16 +186,11 @@ void SETTINGS_InitEEPROM(void)
 
 	// 0E90..0E97
 	EEPROM_ReadBuffer(0x0E90, Data, 8);
+	SETTINGS_TableBlock(0x0E90, Data, true);
 	gEeprom.BEEP_CONTROL                 = Data[0] & 1;
 	gEeprom.KEY_M_LONG_PRESS_ACTION      = ((Data[0] >> 1) < ACTION_OPT_LEN) ? (Data[0] >> 1) : ACTION_OPT_NONE;
-	gEeprom.KEY_1_SHORT_PRESS_ACTION     = (Data[1] < ACTION_OPT_LEN) ? Data[1] : ACTION_OPT_MONITOR;
-	gEeprom.KEY_1_LONG_PRESS_ACTION      = (Data[2] < ACTION_OPT_LEN) ? Data[2] : ACTION_OPT_NONE;
-	gEeprom.KEY_2_SHORT_PRESS_ACTION     = (Data[3] < ACTION_OPT_LEN) ? Data[3] : ACTION_OPT_SCAN;
-	gEeprom.KEY_2_LONG_PRESS_ACTION      = (Data[4] < ACTION_OPT_LEN) ? Data[4] : ACTION_OPT_NONE;
-	gEeprom.SCAN_RESUME_MODE             = (Data[5] < 3)              ? Data[5] : SCAN_RESUME_CO;
 //	gEeprom.AUTO_KEYPAD_LOCK             = (Data[6] < 2)              ? Data[6] : false;
 	gEeprom.AUTO_KEYPAD_LOCK             = false;
-	gEeprom.POWER_ON_DISPLAY_MODE        = (Data[7] < 4)              ? Data[7] : POWER_ON_DISPLAY_MODE_VOLTAGE;
 
 	// 0E98..0E9F
 	EEPROM_ReadBuffer(0x0E98, Data, 8);
@@ -146,22 +214,19 @@ void SETTINGS_InitEEPROM(void)
 
 	// 0EA8..0EAF
 	EEPROM_ReadBuffer(0x0EA8, Data, 8);
+	SETTINGS_TableBlock(0x0EA8, Data, true);
 	#ifdef ENABLE_ALARM
 		gEeprom.ALARM_MODE                 = (Data[0] <  2) ? Data[0] : true;
 	#endif
-	gEeprom.ROGER                          = (Data[1] <  3) ? Data[1] : ROGER_MODE_OFF;
-	gEeprom.REPEATER_TAIL_TONE_ELIMINATION = (Data[2] < 11) ? Data[2] : 0;
-	gEeprom.TX_VFO                         = (Data[3] <  2) ? Data[3] : 0;
 	gEeprom.BATTERY_TYPE                   = (Data[4] < BATTERY_TYPE_UNKNOWN) ? Data[4] : BATTERY_TYPE_1600_MAH;
 
 	// 0ED0..0ED7
 	EEPROM_ReadBuffer(0x0ED0, Data, 8);
-	gEeprom.DTMF_SIDE_TONE               = (Data[0] <   2) ? Data[0] : true;
+	SETTINGS_TableBlock(0x0ED0, Data, true);
 
 #ifdef ENABLE_DTMF_CALLING
 	gEeprom.DTMF_SEPARATE_CODE           = DTMF_ValidateCodes((char *)(Data + 1), 1) ? Data[1] : '*';
 	gEeprom.DTMF_GROUP_CALL_CODE         = DTMF_ValidateCodes((char *)(Data + 2), 1) ? Data[2] : '#';
-	gEeprom.DTMF_DECODE_RESPONSE         = (Data[3] <   4) ? Data[3] : 0;
 	gEeprom.DTMF_auto_reset_time         = (Data[4] <  61) ? Data[4] : (Data[4] >= 5) ? Data[4] : 10;
 #endif
 	gEeprom.DTMF_PRELOAD_TIME            = (Data[5] < 101) ? Data[5] * 10 : 300;
@@ -173,7 +238,7 @@ void SETTINGS_InitEEPROM(void)
 	gEeprom.DTMF_CODE_PERSIST_TIME  = (Data[0] < 101) ? Data[0] * 10 : 100;
 	gEeprom.DTMF_CODE_INTERVAL_TIME = (Data[1] < 101) ? Data[1] * 10 : 100;
 #ifdef ENABLE_DTMF_CALLING
-	gEeprom.PERMIT_REMOTE_KILL      = (Data[2] <   2) ? Data[2] : true;
+	SETTINGS_TableBlock(0x0ED8, Data, true);
 
 	// 0EE0..0EE7
 
@@ -221,14 +286,7 @@ void SETTINGS_InitEEPROM(void)
 #endif
 	// 0F18..0F1F
 	EEPROM_ReadBuffer(0x0F18, Data, 8);
-	gEeprom.SCAN_LIST_DEFAULT = (Data[0] < 3) ? Data[0] : 0;  // we now have 'all' channel scan option
-	for (unsigned int i = 0; i < 2; i++)
-	{
-		const unsigned int j = 1 + (i * 3);
-		gEeprom.SCAN_LIST_ENABLED[i]     = (Data[j + 0] < 2) ? Data[j] : false;
-		gEeprom.SCANLIST_PRIORITY_CH1[i] =  Data[j + 1];
-		gEeprom.SCANLIST_PRIORITY_CH2[i] =  Data[j + 2];
-	}
+	SETTINGS_TableBlock(0x0F18, Data, true);
 
 	// 0F40..0F47
 	EEPROM_ReadBuffer(0x0F40, Data, 8);
@@ -270,6 +328,7 @@ void SETTINGS_InitEEPROM(void)
 	}
 
 
+#ifdef ENABLE_UART_AES_LOCK
 	// 0F30..0F3F
 	EEPROM_ReadBuffer(0x0F30, gCustomAesKey, sizeof(gCustomAesKey));
 	bHasCustomAesKey = false;
@@ -278,9 +337,10 @@ void SETTINGS_InitEEPROM(void)
 		if (gCustomAesKey[i] != 0xFFFFFFFFu)
 		{
 			bHasCustomAesKey = true;
-			return;
+			return;	// note: skips the KD8CEC settings below
 		}
 	}
+#endif
 
 	//KD8CEC WORK ===================================
 	EEPROM_ReadBuffer(CEC_EEPROM_START1 + 0, Data, 8);
@@ -298,6 +358,14 @@ void SETTINGS_InitEEPROM(void)
 
 #ifdef ENABLE_CEC_CWTX
 	CW_KeyType 		 = Data[1] < 7 ? Data[1] : 0;  					// Default Keypad Paddle
+  #ifndef ENABLE_CEC_CW_KEYPAD
+	if (CW_KeyType < CW_KEYTYPE_PADDLE)			// keypad keying not built in
+		CW_KeyType = CW_KEYTYPE_PADDLE;
+  #endif
+  #ifndef ENABLE_CEC_CW_EXTKEY
+	if (CW_KeyType > CW_KEYTYPE_KEYPAD_ST)		// external key not built in
+		CW_KeyType = CW_KEYTYPE_KEYPAD_PDL;
+  #endif
 	CW_WPM 		 	 = Data[2] < 51 && Data[2] > 4 ? Data[2] : 10;  // Default 10WPM
 	CW_TXDelay 		 = Data[4] < 150 ? Data[4] : 20;  				// Default 2 Second
 
@@ -519,44 +587,24 @@ void SETTINGS_SaveSettings(void)
 	uint8_t  State[8];
 	uint32_t Password[2];
 
-	State[0] = gEeprom.CHAN_1_CALL;
-	State[1] = gEeprom.SQUELCH_LEVEL;
-	State[2] = gEeprom.TX_TIMEOUT_TIMER;
-	#ifdef ENABLE_NOAA
-		State[3] = gEeprom.NOAA_AUTO_SCAN;
-	#else
+	SETTINGS_TableBlock(0x0E70, State, false);
+	#ifndef ENABLE_NOAA
 		State[3] = false;
 	#endif
-	State[4] = gEeprom.KEY_LOCK;
-	#ifdef ENABLE_VOX
-		State[5] = gEeprom.VOX_SWITCH;
-		State[6] = gEeprom.VOX_LEVEL;
-	#else
+	#ifndef ENABLE_VOX
 		State[5] = false;
 		State[6] = 0;
 	#endif
-	State[7] = gEeprom.MIC_SENSITIVITY;
 	EEPROM_WriteBuffer(0x0E70, State);
 
 	State[0] = (gEeprom.BACKLIGHT_MIN << 4) + gEeprom.BACKLIGHT_MAX;
-	State[1] = gEeprom.CHANNEL_DISPLAY_MODE;
-	State[2] = gEeprom.CROSS_BAND_RX_TX;
-	State[3] = gEeprom.BATTERY_SAVE;
-	State[4] = gEeprom.DUAL_WATCH;
-	State[5] = gEeprom.BACKLIGHT_TIME;
-	State[6] = gEeprom.TAIL_TONE_ELIMINATION;
-	State[7] = gEeprom.VFO_OPEN;
+	SETTINGS_TableBlock(0x0E78, State, false);
 	EEPROM_WriteBuffer(0x0E78, State);
 
 	State[0] = gEeprom.BEEP_CONTROL;
 	State[0] |= gEeprom.KEY_M_LONG_PRESS_ACTION << 1;
-	State[1] = gEeprom.KEY_1_SHORT_PRESS_ACTION;
-	State[2] = gEeprom.KEY_1_LONG_PRESS_ACTION;
-	State[3] = gEeprom.KEY_2_SHORT_PRESS_ACTION;
-	State[4] = gEeprom.KEY_2_LONG_PRESS_ACTION;
-	State[5] = gEeprom.SCAN_RESUME_MODE;
+	SETTINGS_TableBlock(0x0E90, State, false);
 	State[6] = gEeprom.AUTO_KEYPAD_LOCK;
-	State[7] = gEeprom.POWER_ON_DISPLAY_MODE;
 	EEPROM_WriteBuffer(0x0E90, State);
 
 	memset(Password, 0xFF, sizeof(Password));
@@ -581,17 +629,15 @@ void SETTINGS_SaveSettings(void)
 	#else
 		State[0] = false;
 	#endif
-	State[1] = gEeprom.ROGER;
-	State[2] = gEeprom.REPEATER_TAIL_TONE_ELIMINATION;
-	State[3] = gEeprom.TX_VFO;
+	SETTINGS_TableBlock(0x0EA8, State, false);
 	State[4] = gEeprom.BATTERY_TYPE;
 	EEPROM_WriteBuffer(0x0EA8, State);
 
-	State[0] = gEeprom.DTMF_SIDE_TONE;
+	// State[1..4] keep the 0x0EA8 values unless DTMF calling is built in (as before)
+	SETTINGS_TableBlock(0x0ED0, State, false);
 #ifdef ENABLE_DTMF_CALLING
 	State[1] = gEeprom.DTMF_SEPARATE_CODE;
 	State[2] = gEeprom.DTMF_GROUP_CALL_CODE;
-	State[3] = gEeprom.DTMF_DECODE_RESPONSE;
 	State[4] = gEeprom.DTMF_auto_reset_time;
 #endif
 	State[5] = gEeprom.DTMF_PRELOAD_TIME / 10U;
@@ -603,17 +649,11 @@ void SETTINGS_SaveSettings(void)
 	State[0] = gEeprom.DTMF_CODE_PERSIST_TIME / 10U;
 	State[1] = gEeprom.DTMF_CODE_INTERVAL_TIME / 10U;
 #ifdef ENABLE_DTMF_CALLING
-	State[2] = gEeprom.PERMIT_REMOTE_KILL;
+	SETTINGS_TableBlock(0x0ED8, State, false);
 #endif
 	EEPROM_WriteBuffer(0x0ED8, State);
 
-	State[0] = gEeprom.SCAN_LIST_DEFAULT;
-	State[1] = gEeprom.SCAN_LIST_ENABLED[0];
-	State[2] = gEeprom.SCANLIST_PRIORITY_CH1[0];
-	State[3] = gEeprom.SCANLIST_PRIORITY_CH2[0];
-	State[4] = gEeprom.SCAN_LIST_ENABLED[1];
-	State[5] = gEeprom.SCANLIST_PRIORITY_CH1[1];
-	State[6] = gEeprom.SCANLIST_PRIORITY_CH2[1];
+	SETTINGS_TableBlock(0x0F18, State, false);
 	State[7] = 0xFF;
 	EEPROM_WriteBuffer(0x0F18, State);
 

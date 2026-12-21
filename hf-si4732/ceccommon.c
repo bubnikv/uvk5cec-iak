@@ -389,6 +389,7 @@ void WriteCharDisplay(char writeChar, int decodeType, int option1, int option2)
 	memset(gFrameBuffer[_lineNumber + 2], 0, 128);
 	memset(gFrameBuffer[_lineNumber + 3], 0, 128);
 
+#ifdef ENABLE_CEC_CW_DECODE
 	if (decodeType == 100)	//All Clear
 	{
 		memset(CWTextMainBuff, 0, sizeof(CWTextMainBuff));
@@ -438,12 +439,25 @@ void WriteCharDisplay(char writeChar, int decodeType, int option1, int option2)
 	//12345678901234567890
 	//     |
 	UI_PrintString(&CWTextMainBuff[CWTextMainIdex <= CWTEXT_MAIN_DISPLAY_LENGTH ? 0 :  CWTextMainIdex - CWTEXT_MAIN_DISPLAY_LENGTH], 0, 0, _lineNumber + 0, 8);
+#else
+	(void)writeChar;
+	(void)decodeType;
+	UI_PrintString("CW TX", 0, 0, _lineNumber + 0, 8);
+#endif
 
 	if (_lineNumber == 3)
     	UI_DrawLineBuffer(gFrameBuffer, 0, 23, 127, 23, true);
 	else
 		UI_DrawLineBuffer(gFrameBuffer, 0, 32, 127, 32, true);
 
+#if defined(ENABLE_CEC_CW_MEMORY) && !defined(ENABLE_CEC_CW_MEMORY_PANEL)
+    if (option2 == 1)  //Quick Send: plain prompt instead of the status panel
+    {
+        UI_PrintStringSmallNormal("SEND MSG: 0-9", 0, 0, _lineNumber + 2);
+        UI_PrintStringSmallNormal("*:BACK", 0, 0, _lineNumber + 3);
+    }
+    else
+#elif defined(ENABLE_CEC_CW_MEMORY)
     if (option2 == 1)  //Display Quick Send Menu
     {
         uint8_t existsData[9] = {0};
@@ -481,12 +495,28 @@ void WriteCharDisplay(char writeChar, int decodeType, int option1, int option2)
         UI_PrintStringSmallNormal(strBuff, 0, 0, _lineNumber + 3);
     }
     else
+#else
+    (void)option2;
+#endif
     {
+        // Key help: only the keys that exist in this build (see cecmorse.c)
+#if defined(ENABLE_CEC_CW_DECODE)
         UI_PrintStringSmallNormal("1:DXC 2:CLR 3:MEM", 0, 0, _lineNumber + 2);
+  #ifdef ENABLE_CEC_CW_MEMORY
         if (option1 == 0)	//Space Auto
             UI_PrintStringSmallNormal("4.HLD 5:SPC 6:PLY", 0, 0, _lineNumber + 3);
         else
             UI_PrintStringSmallNormal("4:HLD 5.SPC*6:PLY", 0, 0, _lineNumber + 3);
+  #else
+        UI_PrintStringSmallNormal(option1 == 0 ? "4.HLD 5:SPC" : "4:HLD 5.SPC*", 0, 0, _lineNumber + 3);
+  #endif
+#else
+        (void)option1;
+  #ifdef ENABLE_CEC_CW_MEMORY
+        UI_PrintStringSmallNormal("*:MSG UP:DXC DN:MY", 0, 0, _lineNumber + 2);
+  #endif
+        UI_PrintStringSmallNormal("4:HOLD", 0, 0, _lineNumber + 3);
+#endif
     }
 
 	ST7565_BlitFullScreen();

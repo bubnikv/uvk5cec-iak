@@ -1064,7 +1064,7 @@ static void CheckKeys(void)
 		gPttDebounceCounter = 0;
 
 // --------------------- OTHER KEYS ----------------------------
-#ifdef ENABLE_CEC_CWTX
+#if defined(ENABLE_CEC_CWTX) && defined(ENABLE_CEC_CW_EXTKEY)
 
 	//Check ADC Value for Auto Change TX Mode by PADDLE working
 	if (CW_Mode != CWMODE_NONE && (CW_KeyType == CW_KEYTYPE_STRAIGHT || CW_KeyType == CW_KEYTYPE_PADDLE))

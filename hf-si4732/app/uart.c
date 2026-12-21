@@ -26,7 +26,9 @@
 #include "board.h"
 #include "bsp/dp32g030/dma.h"
 #include "bsp/dp32g030/gpio.h"
-#include "driver/aes.h"
+#ifdef ENABLE_UART_AES_LOCK
+	#include "driver/aes.h"
+#endif
 #include "driver/backlight.h"
 #include "driver/bk4819.h"
 #include "driver/crc.h"
@@ -199,16 +201,25 @@ static void SendVersion(void)
 	Reply.Header.ID = 0x0515;
 	Reply.Header.Size = sizeof(Reply.Data);
 	strcpy(Reply.Data.Version, Version);
+#ifdef ENABLE_UART_AES_LOCK
 	Reply.Data.bHasCustomAesKey = bHasCustomAesKey;
+#else
+	Reply.Data.bHasCustomAesKey = false;	// no programming lock in this build
+#endif
 	Reply.Data.bIsInLockScreen = bIsInLockScreen;
+#ifdef ENABLE_UART_AES_LOCK
 	Reply.Data.Challenge[0] = gChallenge[0];
 	Reply.Data.Challenge[1] = gChallenge[1];
 	Reply.Data.Challenge[2] = gChallenge[2];
 	Reply.Data.Challenge[3] = gChallenge[3];
+#else
+	memset(Reply.Data.Challenge, 0, sizeof(Reply.Data.Challenge));	// gChallenge was never set: always 0
+#endif
 
 	SendReply(&Reply, sizeof(Reply));
 }
 
+#ifdef ENABLE_UART_AES_LOCK
 static bool IsBadChallenge(const uint32_t *pKey, const uint32_t *pIn, const uint32_t *pResponse)
 {
 	unsigned int i;
@@ -227,6 +238,7 @@ static bool IsBadChallenge(const uint32_t *pKey, const uint32_t *pIn, const uint
 
 	return false;
 }
+#endif
 
 // session init, sends back version info and state
 // timestamp is a session id really
@@ -270,8 +282,10 @@ static void CMD_051B(const uint8_t *pBuffer)
 	Reply.Data.Offset = pCmd->Offset;
 	Reply.Data.Size   = pCmd->Size;
 
+#ifdef ENABLE_UART_AES_LOCK
 	if (bHasCustomAesKey)
 		bLocked = gIsLocked;
+#endif
 
 	if (!bLocked)
 		EEPROM_ReadBuffer(pCmd->Offset, Reply.Data.Data, pCmd->Size);
@@ -302,7 +316,11 @@ static void CMD_051D(const uint8_t *pBuffer)
 	Reply.Header.Size = sizeof(Reply.Data);
 	Reply.Data.Offset = pCmd->Offset;
 
+#ifdef ENABLE_UART_AES_LOCK
 	bIsLocked = bHasCustomAesKey ? gIsLocked : bHasCustomAesKey;
+#else
+	bIsLocked = false;
+#endif
 
 	if (!bIsLocked)
 	{
@@ -311,9 +329,11 @@ static void CMD_051D(const uint8_t *pBuffer)
 		{
 			const uint16_t Offset = pCmd->Offset + (i * 8U);
 
-			if (Offset >= 0x0F30 && Offset < 0x0F40)
+#ifdef ENABLE_UART_AES_LOCK
+			if (Offset >= 0x0F30 && Offset < 0x0F40)	// new AES key
 				if (!gIsLocked)
 					bReloadEeprom = true;
+#endif
 
 			if ((Offset < 0x0E98 || Offset >= 0x0EA0) || !bIsInLockScreen || pCmd->bAllowPassword)
 				EEPROM_WriteBuffer(Offset, &pCmd->Data[i * 8U]);
@@ -366,6 +386,7 @@ static void CMD_052D(const uint8_t *pBuffer)
 	Reply.Header.ID   = 0x052E;
 	Reply.Header.Size = sizeof(Reply.Data);
 
+#ifdef ENABLE_UART_AES_LOCK
 	bIsLocked = bHasCustomAesKey;
 
 	if (!bIsLocked)
@@ -390,6 +411,10 @@ static void CMD_052D(const uint8_t *pBuffer)
 	}
 	
 	gIsLocked            = bIsLocked;
+#else
+	(void)pCmd;
+	bIsLocked = false;	// no programming lock in this build
+#endif
 	Reply.Data.bIsLocked = bIsLocked;
 
 	SendReply(&Reply, sizeof(Reply));

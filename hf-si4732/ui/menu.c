@@ -37,163 +37,216 @@
 #include "ui.h"
 
 
+// Lists of strings a menu value is shown from (t_menu_item.value_list).
+enum {
+	MENU_VALUES_OFF_ON = 1,
+	MENU_VALUES_TXP,
+	MENU_VALUES_SFT_D,
+	MENU_VALUES_W_N,
+	MENU_VALUES_SAVE,
+	MENU_VALUES_TOT,
+	MENU_VALUES_RXMODE,
+	MENU_VALUES_SC_REV,
+	MENU_VALUES_MDF,
+	MENU_VALUES_PTT_ID,
+	MENU_VALUES_PONMSG,
+	MENU_VALUES_ROGER,
+	MENU_VALUES_RESET,
+	MENU_VALUES_F_LOCK,
+	MENU_VALUES_BACKLIGHT,
+	MENU_VALUES_RX_TX,
+	MENU_VALUES_BAT_TXT,
+	MENU_VALUES_BATTYP,
+	MENU_VALUES_CWKEY,
+	MENU_VALUES_MODULATION,
+	MENU_VALUES_SIDEFUNCTIONS,
+#ifdef ENABLE_LIVE_SEEKMODE_MENU
+	MENU_VALUES_LIVESEEK,
+#endif
+#ifdef ENABLE_CEC_SSTV
+	MENU_VALUES_SSTV,
+#endif
+#ifdef ENABLE_SCRAMBLER
+	MENU_VALUES_SCRAMBLER,
+#endif
+#ifdef ENABLE_VOICE
+	MENU_VALUES_VOICE,
+#endif
+#ifdef ENABLE_ALARM
+	MENU_VALUES_AL_MOD,
+#endif
+#ifdef ENABLE_DTMF_CALLING
+	MENU_VALUES_D_RSP,
+#endif
+	MENU_VALUES_END
+};
+
+// Voice IDs are kept in the source but only stored with ENABLE_VOICE.
+#ifdef ENABLE_VOICE
+	#define MENU_ITEM(name, voice_id, menu_id, value_list) { name, menu_id, value_list, voice_id }
+#else
+	#define MENU_ITEM(name, voice_id, menu_id, value_list) { name, menu_id, value_list }
+#endif
+
 const t_menu_item MenuList[] =
 {
-//   text,     voice ID,                               menu ID
-	{"Step",   VOICE_ID_FREQUENCY_STEP,                MENU_STEP          },
+//        text,     voice ID,                              menu ID,               list of value strings
+	MENU_ITEM("Step",   VOICE_ID_FREQUENCY_STEP,               MENU_STEP,             0),
 	
 	//KD8CEC MENU
 	//VERSION 0.1M
-	{"HFDual", VOICE_ID_INVALID,                       MENU_HFDUALWATCH   },
-	{"HFDVol", VOICE_ID_INVALID,                       MENU_HFDUALVOL     },
+	MENU_ITEM("HFDual", VOICE_ID_INVALID,                      MENU_HFDUALWATCH,      MENU_VALUES_OFF_ON),
+	MENU_ITEM("HFDVol", VOICE_ID_INVALID,                      MENU_HFDUALVOL,        0),
 
 #ifdef ENABLE_UINFO_MENU	
-	{"U.Info", VOICE_ID_INVALID,                       MENU_RIGINFO       },
+	MENU_ITEM("U.Info", VOICE_ID_INVALID,                      MENU_RIGINFO,          0),
 #endif	
 
 #ifdef ENABLE_CEC_SSTV
-	{"T.SSTV", VOICE_ID_INVALID,                       MENU_SSTV          },	
+	MENU_ITEM("T.SSTV", VOICE_ID_INVALID,                      MENU_SSTV,             MENU_VALUES_SSTV),	
 #endif
 	//VERSION 0.1P
-	{"CWTone", VOICE_ID_INVALID,                       MENU_CWTONE        },
+	MENU_ITEM("CWTone", VOICE_ID_INVALID,                      MENU_CWTONE,           0),
 #ifdef ENABLE_CEC_CWTX	
-	{"CW KEY", VOICE_ID_INVALID,                       MENU_CWKEY         },
-	{"CW Dly", VOICE_ID_INVALID,                       MENU_CWTXDELAY     },
-	{"CW WPM", VOICE_ID_INVALID,                       MENU_CWSPEED       },
-	{"CW AD1", VOICE_ID_INVALID,                       MENU_CWADC_PAD1_START  },
-	{"CW AD2", VOICE_ID_INVALID,                       MENU_CWADC_PAD2_START  },
-	{"CW AD3", VOICE_ID_INVALID,                       MENU_CWADC_BOTH_START  },
-	{"CW AD4", VOICE_ID_INVALID,                       MENU_CWADC_BOTH_END    },
+	MENU_ITEM("CW KEY", VOICE_ID_INVALID,                      MENU_CWKEY,            MENU_VALUES_CWKEY),
+	MENU_ITEM("CW Dly", VOICE_ID_INVALID,                      MENU_CWTXDELAY,        0),
+	MENU_ITEM("CW WPM", VOICE_ID_INVALID,                      MENU_CWSPEED,          0),
+  #ifdef ENABLE_CEC_CW_ADC_MENU
+	MENU_ITEM("CW AD1", VOICE_ID_INVALID,                      MENU_CWADC_PAD1_START, 0),
+	MENU_ITEM("CW AD2", VOICE_ID_INVALID,                      MENU_CWADC_PAD2_START, 0),
+	MENU_ITEM("CW AD3", VOICE_ID_INVALID,                      MENU_CWADC_BOTH_START, 0),
+	MENU_ITEM("CW AD4", VOICE_ID_INVALID,                      MENU_CWADC_BOTH_END,   0),
+  #endif
 #endif
 	//END OF KD8CEC MENU
 
-	{"TxPwr",  VOICE_ID_POWER,                         MENU_TXP           }, // was "TXP"
-	{"RxDCS",  VOICE_ID_DCS,                           MENU_R_DCS         }, // was "R_DCS"
-	{"RxCTCS", VOICE_ID_CTCSS,                         MENU_R_CTCS        }, // was "R_CTCS"
-	{"TxDCS",  VOICE_ID_DCS,                           MENU_T_DCS         }, // was "T_DCS"
-	{"TxCTCS", VOICE_ID_CTCSS,                         MENU_T_CTCS        }, // was "T_CTCS"
-	{"TxODir", VOICE_ID_TX_OFFSET_FREQUENCY_DIRECTION, MENU_SFT_D         }, // was "SFT_D"
-	{"TxOffs", VOICE_ID_TX_OFFSET_FREQUENCY,           MENU_OFFSET        }, // was "OFFSET"
-	{"W/N",    VOICE_ID_CHANNEL_BANDWIDTH,             MENU_W_N           },
+	MENU_ITEM("TxPwr",  VOICE_ID_POWER,                        MENU_TXP,              MENU_VALUES_TXP), // was "TXP"
+	MENU_ITEM("RxDCS",  VOICE_ID_DCS,                          MENU_R_DCS,            0), // was "R_DCS"
+	MENU_ITEM("RxCTCS", VOICE_ID_CTCSS,                        MENU_R_CTCS,           0), // was "R_CTCS"
+	MENU_ITEM("TxDCS",  VOICE_ID_DCS,                          MENU_T_DCS,            0), // was "T_DCS"
+	MENU_ITEM("TxCTCS", VOICE_ID_CTCSS,                        MENU_T_CTCS,           0), // was "T_CTCS"
+	MENU_ITEM("TxODir", VOICE_ID_TX_OFFSET_FREQUENCY_DIRECTION, MENU_SFT_D,            MENU_VALUES_SFT_D), // was "SFT_D"
+	MENU_ITEM("TxOffs", VOICE_ID_TX_OFFSET_FREQUENCY,          MENU_OFFSET,           0), // was "OFFSET"
+	MENU_ITEM("W/N",    VOICE_ID_CHANNEL_BANDWIDTH,            MENU_W_N,              MENU_VALUES_W_N),
 #ifdef ENABLE_LIVE_SEEKMODE_MENU
-	{"Live.S", VOICE_ID_CHANNEL_BANDWIDTH,             MENU_LIVESEEK      }, //by KD8CEC
+	MENU_ITEM("Live.S", VOICE_ID_CHANNEL_BANDWIDTH,            MENU_LIVESEEK,         MENU_VALUES_LIVESEEK), //by KD8CEC
 #endif
 
 #ifdef ENABLE_SCRAMBLER
-	{"Scramb", VOICE_ID_SCRAMBLER_ON,                  MENU_SCR           }, // was "SCR"
+	MENU_ITEM("Scramb", VOICE_ID_SCRAMBLER_ON,                 MENU_SCR,              MENU_VALUES_SCRAMBLER), // was "SCR"
 #endif	
 #ifdef ENABLE_BCL		
-	{"BusyCL", VOICE_ID_BUSY_LOCKOUT,                  MENU_BCL           }, // was "BCL"
+	MENU_ITEM("BusyCL", VOICE_ID_BUSY_LOCKOUT,                 MENU_BCL,              MENU_VALUES_OFF_ON), // was "BCL"
 #endif	
-	{"Compnd", VOICE_ID_INVALID,                       MENU_COMPAND       },
-	{"Demodu", VOICE_ID_INVALID,                       MENU_AM            }, // was "AM"
-	{"ScAdd1", VOICE_ID_INVALID,                       MENU_S_ADD1        },
-	{"ScAdd2", VOICE_ID_INVALID,                       MENU_S_ADD2        },
-	{"ChSave", VOICE_ID_MEMORY_CHANNEL,                MENU_MEM_CH        }, // was "MEM-CH"
-	{"ChDele", VOICE_ID_DELETE_CHANNEL,                MENU_DEL_CH        }, // was "DEL-CH"
-	{"ChName", VOICE_ID_INVALID,                       MENU_MEM_NAME      },
+	MENU_ITEM("Compnd", VOICE_ID_INVALID,                      MENU_COMPAND,          MENU_VALUES_RX_TX),
+	MENU_ITEM("Demodu", VOICE_ID_INVALID,                      MENU_AM,               MENU_VALUES_MODULATION), // was "AM"
+	MENU_ITEM("ScAdd1", VOICE_ID_INVALID,                      MENU_S_ADD1,           MENU_VALUES_OFF_ON),
+	MENU_ITEM("ScAdd2", VOICE_ID_INVALID,                      MENU_S_ADD2,           MENU_VALUES_OFF_ON),
+	MENU_ITEM("ChSave", VOICE_ID_MEMORY_CHANNEL,               MENU_MEM_CH,           0), // was "MEM-CH"
+	MENU_ITEM("ChDele", VOICE_ID_DELETE_CHANNEL,               MENU_DEL_CH,           0), // was "DEL-CH"
+	MENU_ITEM("ChName", VOICE_ID_INVALID,                      MENU_MEM_NAME,         0),
 
-	{"SList",  VOICE_ID_INVALID,                       MENU_S_LIST        },
-	{"SList1", VOICE_ID_INVALID,                       MENU_SLIST1        },
-	{"SList2", VOICE_ID_INVALID,                       MENU_SLIST2        },
-	{"ScnRev", VOICE_ID_INVALID,                       MENU_SC_REV        },
+	MENU_ITEM("SList",  VOICE_ID_INVALID,                      MENU_S_LIST,           0),
+	MENU_ITEM("SList1", VOICE_ID_INVALID,                      MENU_SLIST1,           0),
+	MENU_ITEM("SList2", VOICE_ID_INVALID,                      MENU_SLIST2,           0),
+	MENU_ITEM("ScnRev", VOICE_ID_INVALID,                      MENU_SC_REV,           MENU_VALUES_SC_REV),
 #ifdef ENABLE_NOAA
-	{"NOAA-S", VOICE_ID_INVALID,                       MENU_NOAA_S        },
+	MENU_ITEM("NOAA-S", VOICE_ID_INVALID,                      MENU_NOAA_S,           MENU_VALUES_OFF_ON),
 #endif
-	{"F1Shrt",    VOICE_ID_INVALID,                    MENU_F1SHRT        },
-	{"F1Long",    VOICE_ID_INVALID,                    MENU_F1LONG        },
-	{"F2Shrt",    VOICE_ID_INVALID,                    MENU_F2SHRT        },
-	{"F2Long",    VOICE_ID_INVALID,                    MENU_F2LONG        },
-	{"M Long",    VOICE_ID_INVALID,                    MENU_MLONG         },
+	MENU_ITEM("F1Shrt", VOICE_ID_INVALID,                      MENU_F1SHRT,           MENU_VALUES_SIDEFUNCTIONS),
+	MENU_ITEM("F1Long", VOICE_ID_INVALID,                      MENU_F1LONG,           MENU_VALUES_SIDEFUNCTIONS),
+	MENU_ITEM("F2Shrt", VOICE_ID_INVALID,                      MENU_F2SHRT,           MENU_VALUES_SIDEFUNCTIONS),
+	MENU_ITEM("F2Long", VOICE_ID_INVALID,                      MENU_F2LONG,           MENU_VALUES_SIDEFUNCTIONS),
+	MENU_ITEM("M Long", VOICE_ID_INVALID,                      MENU_MLONG,            MENU_VALUES_SIDEFUNCTIONS),
 
 #ifdef ENABLE_LOCK_MENU
-	{"KeyLck", VOICE_ID_INVALID,                       MENU_AUTOLK        }, // was "AUTOLk"
+	MENU_ITEM("KeyLck", VOICE_ID_INVALID,                      MENU_AUTOLK,           0), // was "AUTOLk"
 #endif
 
-	{"TxTOut", VOICE_ID_TRANSMIT_OVER_TIME,            MENU_TOT           }, // was "TOT"
-	{"BatSav", VOICE_ID_SAVE_MODE,                     MENU_SAVE          }, // was "SAVE"
-	{"Mic",    VOICE_ID_INVALID,                       MENU_MIC           },
+	MENU_ITEM("TxTOut", VOICE_ID_TRANSMIT_OVER_TIME,           MENU_TOT,              MENU_VALUES_TOT), // was "TOT"
+	MENU_ITEM("BatSav", VOICE_ID_SAVE_MODE,                    MENU_SAVE,             MENU_VALUES_SAVE), // was "SAVE"
+	MENU_ITEM("Mic",    VOICE_ID_INVALID,                      MENU_MIC,              0),
 #ifdef ENABLE_AUDIO_BAR
-	{"MicBar", VOICE_ID_INVALID,                       MENU_MIC_BAR       },
+	MENU_ITEM("MicBar", VOICE_ID_INVALID,                      MENU_MIC_BAR,          MENU_VALUES_OFF_ON),
 #endif
-	{"ChDisp", VOICE_ID_INVALID,                       MENU_MDF           }, // was "MDF"
-	{"POnMsg", VOICE_ID_INVALID,                       MENU_PONMSG        },
-	{"BatTxt", VOICE_ID_INVALID,                       MENU_BAT_TXT       },
-	{"BackLt", VOICE_ID_INVALID,                       MENU_ABR           }, // was "ABR"
-	{"BLMin",  VOICE_ID_INVALID,                       MENU_ABR_MIN       },
-	{"BLMax",  VOICE_ID_INVALID,                       MENU_ABR_MAX       },
-	{"BltTRX", VOICE_ID_INVALID,                       MENU_ABR_ON_TX_RX  },
-	{"Beep",   VOICE_ID_BEEP_PROMPT,                   MENU_BEEP          },
+	MENU_ITEM("ChDisp", VOICE_ID_INVALID,                      MENU_MDF,              MENU_VALUES_MDF), // was "MDF"
+	MENU_ITEM("POnMsg", VOICE_ID_INVALID,                      MENU_PONMSG,           MENU_VALUES_PONMSG),
+	MENU_ITEM("BatTxt", VOICE_ID_INVALID,                      MENU_BAT_TXT,          MENU_VALUES_BAT_TXT),
+	MENU_ITEM("BackLt", VOICE_ID_INVALID,                      MENU_ABR,              MENU_VALUES_BACKLIGHT), // was "ABR"
+	MENU_ITEM("BLMin",  VOICE_ID_INVALID,                      MENU_ABR_MIN,          0),
+	MENU_ITEM("BLMax",  VOICE_ID_INVALID,                      MENU_ABR_MAX,          0),
+	MENU_ITEM("BltTRX", VOICE_ID_INVALID,                      MENU_ABR_ON_TX_RX,     MENU_VALUES_RX_TX),
+	MENU_ITEM("Beep",   VOICE_ID_BEEP_PROMPT,                  MENU_BEEP,             MENU_VALUES_OFF_ON),
 #ifdef ENABLE_VOICE
-	{"Voice",  VOICE_ID_VOICE_PROMPT,                  MENU_VOICE         },
+	MENU_ITEM("Voice",  VOICE_ID_VOICE_PROMPT,                 MENU_VOICE,            MENU_VALUES_VOICE),
 #endif
-	{"Roger",  VOICE_ID_INVALID,                       MENU_ROGER         },
-	{"STE",    VOICE_ID_INVALID,                       MENU_STE           },
-	{"RP STE", VOICE_ID_INVALID,                       MENU_RP_STE        },
-	{"1 Call", VOICE_ID_INVALID,                       MENU_1_CALL        },
+	MENU_ITEM("Roger",  VOICE_ID_INVALID,                      MENU_ROGER,            MENU_VALUES_ROGER),
+	MENU_ITEM("STE",    VOICE_ID_INVALID,                      MENU_STE,              MENU_VALUES_OFF_ON),
+	MENU_ITEM("RP STE", VOICE_ID_INVALID,                      MENU_RP_STE,           0),
+	MENU_ITEM("1 Call", VOICE_ID_INVALID,                      MENU_1_CALL,           0),
 #ifdef ENABLE_ALARM
-	{"AlarmT", VOICE_ID_INVALID,                       MENU_AL_MOD        },
+	MENU_ITEM("AlarmT", VOICE_ID_INVALID,                      MENU_AL_MOD,           MENU_VALUES_AL_MOD),
 #endif
 #ifdef ENABLE_DTMF_CALLING
-	{"ANI ID", VOICE_ID_ANI_CODE,                      MENU_ANI_ID        },
+	MENU_ITEM("ANI ID", VOICE_ID_ANI_CODE,                     MENU_ANI_ID,           0),
 #endif
 
 #ifdef ENABLE_UPDOWN_CODE
-	{"UPCode", VOICE_ID_INVALID,                       MENU_UPCODE        },
-	{"DWCode", VOICE_ID_INVALID,                       MENU_DWCODE        },
+	MENU_ITEM("UPCode", VOICE_ID_INVALID,                      MENU_UPCODE,           0),
+	MENU_ITEM("DWCode", VOICE_ID_INVALID,                      MENU_DWCODE,           0),
 #endif	
-	{"PTT ID", VOICE_ID_INVALID,                       MENU_PTT_ID        },
+	MENU_ITEM("PTT ID", VOICE_ID_INVALID,                      MENU_PTT_ID,           MENU_VALUES_PTT_ID),
 #ifdef ENABLE_DTMF_CALLING
-    {"D Resp", VOICE_ID_INVALID,                       MENU_D_RSP         },
-	{"D Hold", VOICE_ID_INVALID,                       MENU_D_HOLD        },
+    MENU_ITEM("D Resp", VOICE_ID_INVALID,                      MENU_D_RSP,            MENU_VALUES_D_RSP),
+	MENU_ITEM("D Hold", VOICE_ID_INVALID,                      MENU_D_HOLD,           0),
 #endif
 
 #ifdef ENABLE_DTMF_RECEIVE
-	{"D ST",   VOICE_ID_INVALID,                       MENU_D_ST          },
-	{"D Prel", VOICE_ID_INVALID,                       MENU_D_PRE         },
-	{"D Live", VOICE_ID_INVALID,                       MENU_D_LIVE_DEC    }, // live DTMF decoder
+	MENU_ITEM("D ST",   VOICE_ID_INVALID,                      MENU_D_ST,             MENU_VALUES_OFF_ON),
+	MENU_ITEM("D Prel", VOICE_ID_INVALID,                      MENU_D_PRE,            0),
+	MENU_ITEM("D Live", VOICE_ID_INVALID,                      MENU_D_LIVE_DEC,       MENU_VALUES_OFF_ON), // live DTMF decoder
 #endif
 
 #ifdef ENABLE_DTMF_CALLING
-	{"D Decd", VOICE_ID_INVALID,                       MENU_D_DCD         },
-	{"D List", VOICE_ID_INVALID,                       MENU_D_LIST        },
+	MENU_ITEM("D Decd", VOICE_ID_INVALID,                      MENU_D_DCD,            MENU_VALUES_OFF_ON),
+	MENU_ITEM("D List", VOICE_ID_INVALID,                      MENU_D_LIST,           0),
 #endif
 #ifdef ENABLE_AM_FIX
-	{"AM Fix", VOICE_ID_INVALID,                       MENU_AM_FIX        },
+	MENU_ITEM("AM Fix", VOICE_ID_INVALID,                      MENU_AM_FIX,           MENU_VALUES_OFF_ON),
 #endif
 #ifdef ENABLE_VOX
-	{"VOX",    VOICE_ID_VOX,                           MENU_VOX           },
+	MENU_ITEM("VOX",    VOICE_ID_VOX,                          MENU_VOX,              0),
 #endif
-	{"BatVol", VOICE_ID_INVALID,                       MENU_VOL           }, // was "VOL"
-	{"RxMode", VOICE_ID_DUAL_STANDBY,                  MENU_TDR           },
-	{"Sql",    VOICE_ID_SQUELCH,                       MENU_SQL           },
+	MENU_ITEM("BatVol", VOICE_ID_INVALID,                      MENU_VOL,              0), // was "VOL"
+	MENU_ITEM("RxMode", VOICE_ID_DUAL_STANDBY,                 MENU_TDR,              MENU_VALUES_RXMODE),
+	MENU_ITEM("Sql",    VOICE_ID_SQUELCH,                      MENU_SQL,              0),
 
 	// hidden menu items from here on
 	// enabled if pressing both the PTT and upper side button at power-on
-	{"F Lock", VOICE_ID_INVALID,                       MENU_F_LOCK        },
-	{"Tx 200", VOICE_ID_INVALID,                       MENU_200TX         }, // was "200TX"
+	MENU_ITEM("F Lock", VOICE_ID_INVALID,                      MENU_F_LOCK,           MENU_VALUES_F_LOCK),
+	MENU_ITEM("Tx 200", VOICE_ID_INVALID,                      MENU_200TX,            MENU_VALUES_OFF_ON), // was "200TX"
 
 #ifdef ENABLE_HAMBAND_TX_CONTROL	
-	{"Tx1270", VOICE_ID_INVALID,                       MENU_350TX         }, // 1.270Ghz US Style
-	{"Tx 900", VOICE_ID_INVALID,                       MENU_500TX         }, // 900Mhz
-	{"Tx1260", VOICE_ID_INVALID,                       MENU_350EN         }, // 1.260Ghz Asia Style
+	MENU_ITEM("Tx1270", VOICE_ID_INVALID,                      MENU_350TX,            MENU_VALUES_OFF_ON), // 1.270Ghz US Style
+	MENU_ITEM("Tx 900", VOICE_ID_INVALID,                      MENU_500TX,            MENU_VALUES_OFF_ON), // 900Mhz
+	MENU_ITEM("Tx1260", VOICE_ID_INVALID,                      MENU_350EN,            MENU_VALUES_OFF_ON), // 1.260Ghz Asia Style
 #else	
-	{"Tx 350", VOICE_ID_INVALID,                       MENU_350TX         }, // was "350TX"
-	{"Tx 500", VOICE_ID_INVALID,                       MENU_500TX         }, // was "500TX"
-	{"350 En", VOICE_ID_INVALID,                       MENU_350EN         }, // was "350EN"
+	MENU_ITEM("Tx 350", VOICE_ID_INVALID,                      MENU_350TX,            MENU_VALUES_OFF_ON), // was "350TX"
+	MENU_ITEM("Tx 500", VOICE_ID_INVALID,                      MENU_500TX,            MENU_VALUES_OFF_ON), // was "500TX"
+	MENU_ITEM("350 En", VOICE_ID_INVALID,                      MENU_350EN,            MENU_VALUES_OFF_ON), // was "350EN"
 #endif
 
 #ifdef ENABLE_SCRAMBLER
-	{"ScraEn", VOICE_ID_INVALID,                       MENU_SCREN         }, // was "SCREN"
+	MENU_ITEM("ScraEn", VOICE_ID_INVALID,                      MENU_SCREN,            MENU_VALUES_OFF_ON), // was "SCREN"
 #endif	
 #ifdef ENABLE_F_CAL_MENU
-	{"FrCali", VOICE_ID_INVALID,                       MENU_F_CALI        }, // reference xtal calibration
+	MENU_ITEM("FrCali", VOICE_ID_INVALID,                      MENU_F_CALI,           0), // reference xtal calibration
 #endif
-	{"BatCal", VOICE_ID_INVALID,                       MENU_BATCAL        }, // battery voltage calibration
-	{"BatTyp", VOICE_ID_INVALID,                       MENU_BATTYP        }, // battery type 1600/2200mAh
-	{"Reset",  VOICE_ID_INITIALISATION,                MENU_RESET         }, // might be better to move this to the hidden menu items ?
+	MENU_ITEM("BatCal", VOICE_ID_INVALID,                      MENU_BATCAL,           0), // battery voltage calibration
+	MENU_ITEM("BatTyp", VOICE_ID_INVALID,                      MENU_BATTYP,           MENU_VALUES_BATTYP), // battery type 1600/2200mAh
+	MENU_ITEM("Reset",  VOICE_ID_INITIALISATION,               MENU_RESET,            MENU_VALUES_RESET), // might be better to move this to the hidden menu items ?
 
-	{"",       VOICE_ID_INVALID,                       0xff               }  // end of list - DO NOT delete or move this this
+	MENU_ITEM("",       VOICE_ID_INVALID,                      0xff,                  0)  // end of list - DO NOT delete or move this this
 };
 
 const uint8_t FIRST_HIDDEN_MENU_ITEM = MENU_F_LOCK;
@@ -478,6 +531,89 @@ const t_sidefunction gSubMenu_SIDEFUNCTIONS[] =
 
 const uint8_t gSubMenu_SIDEFUNCTIONS_size = ARRAY_SIZE(gSubMenu_SIDEFUNCTIONS);
 
+// For each MENU_VALUES_* list: where its strings are, and the distance between two
+// entries. MENU_VALUES_POINTERS in the distance marks a list whose entries start
+// with a pointer to the string rather than holding the string.
+#define MENU_VALUES_POINTERS 0x80
+#define MENU_VALUES(id, list, pointers) [MENU_VALUES_##id - 1] = (list)
+#define MENU_STRIDE(id, list, pointers) [MENU_VALUES_##id - 1] = sizeof((list)[0]) | ((pointers) ? MENU_VALUES_POINTERS : 0)
+#define MENU_VALUE_LISTS(X)                       \
+	X(OFF_ON,        gSubMenu_OFF_ON,        0), \
+	X(TXP,           gSubMenu_TXP,           0), \
+	X(SFT_D,         gSubMenu_SFT_D,         0), \
+	X(W_N,           gSubMenu_W_N,           0), \
+	X(SAVE,          gSubMenu_SAVE,          0), \
+	X(TOT,           gSubMenu_TOT,           0), \
+	X(RXMODE,        gSubMenu_RXMode,        1), \
+	X(SC_REV,        gSubMenu_SC_REV,        0), \
+	X(MDF,           gSubMenu_MDF,           1), \
+	X(PTT_ID,        gSubMenu_PTT_ID,        1), \
+	X(PONMSG,        gSubMenu_PONMSG,        0), \
+	X(ROGER,         gSubMenu_ROGER,         0), \
+	X(RESET,         gSubMenu_RESET,         0), \
+	X(F_LOCK,        gSubMenu_F_LOCK,        1), \
+	X(BACKLIGHT,     gSubMenu_BACKLIGHT,     0), \
+	X(RX_TX,         gSubMenu_RX_TX,         0), \
+	X(BAT_TXT,       gSubMenu_BAT_TXT,       0), \
+	X(BATTYP,        gSubMenu_BATTYP,        0), \
+	X(CWKEY,         gSubMenu_CWKEY,         0), \
+	X(MODULATION,    gModulationStr,         0), \
+	X(SIDEFUNCTIONS, gSubMenu_SIDEFUNCTIONS, 1)
+
+static const void * const gMenuValueStrings[MENU_VALUES_END - 1] =
+{
+	MENU_VALUE_LISTS(MENU_VALUES),
+#ifdef ENABLE_LIVE_SEEKMODE_MENU
+	MENU_VALUES(LIVESEEK, gSubMenu_LIVESEEK, 0),
+#endif
+#ifdef ENABLE_CEC_SSTV
+	MENU_VALUES(SSTV, gSubMenu_SSTV, 0),
+#endif
+#ifdef ENABLE_SCRAMBLER
+	MENU_VALUES(SCRAMBLER, gSubMenu_SCRAMBLER, 0),
+#endif
+#ifdef ENABLE_VOICE
+	MENU_VALUES(VOICE, gSubMenu_VOICE, 0),
+#endif
+#ifdef ENABLE_ALARM
+	MENU_VALUES(AL_MOD, gSubMenu_AL_MOD, 0),
+#endif
+#ifdef ENABLE_DTMF_CALLING
+	MENU_VALUES(D_RSP, gSubMenu_D_RSP, 0),
+#endif
+};
+
+static const uint8_t gMenuValueStride[MENU_VALUES_END - 1] =
+{
+	MENU_VALUE_LISTS(MENU_STRIDE),
+#ifdef ENABLE_LIVE_SEEKMODE_MENU
+	MENU_STRIDE(LIVESEEK, gSubMenu_LIVESEEK, 0),
+#endif
+#ifdef ENABLE_CEC_SSTV
+	MENU_STRIDE(SSTV, gSubMenu_SSTV, 0),
+#endif
+#ifdef ENABLE_SCRAMBLER
+	MENU_STRIDE(SCRAMBLER, gSubMenu_SCRAMBLER, 0),
+#endif
+#ifdef ENABLE_VOICE
+	MENU_STRIDE(VOICE, gSubMenu_VOICE, 0),
+#endif
+#ifdef ENABLE_ALARM
+	MENU_STRIDE(AL_MOD, gSubMenu_AL_MOD, 0),
+#endif
+#ifdef ENABLE_DTMF_CALLING
+	MENU_STRIDE(D_RSP, gSubMenu_D_RSP, 0),
+#endif
+};
+
+// Entry Index of the MENU_VALUES_* list List.
+static const char *UI_MenuValueString(uint8_t List, int32_t Index)
+{
+	const uint8_t stride = gMenuValueStride[List - 1];
+	const char *p = (const char *)gMenuValueStrings[List - 1] + (int32_t)(stride & ~MENU_VALUES_POINTERS) * Index;
+	return (stride & MENU_VALUES_POINTERS) ? *(const char * const *)p : p;
+}
+
 bool    gIsInSubMenu;
 uint8_t gMenuCursor;
 int UI_MENU_GetCurrentMenuId() {
@@ -601,6 +737,12 @@ void UI_DisplayMenu(void)
 
 	BACKLIGHT_TurnOn();
 
+	{	// values shown from a list of strings; the cases below only add to these
+		const t_menu_item *pItem = &MenuList[(gMenuCursor < ARRAY_SIZE(MenuList)) ? gMenuCursor : ARRAY_SIZE(MenuList) - 1];
+		if (pItem->value_list)
+			strcpy(String, UI_MenuValueString(pItem->value_list, gSubMenuSelection));
+	}
+
 	switch (UI_MENU_GetCurrentMenuId())
 	{
 		case MENU_SQL:
@@ -610,26 +752,13 @@ void UI_DisplayMenu(void)
 		
 //================== KD8CEC MENU
 //VERSION 0.1C
-#ifdef ENABLE_LIVE_SEEKMODE_MENU
-		case MENU_LIVESEEK:
-			strcpy(String, gSubMenu_LIVESEEK[gSubMenuSelection]);
-			break;
-#endif
 
 //VERSION 0.1M
-#ifdef ENABLE_CEC_SSTV
-		case MENU_SSTV:
-			strcpy(String, gSubMenu_SSTV[gSubMenuSelection]);
-			break;
-#endif			
 //VERSION 0.1P
 		case MENU_CWSPEED:
 			sprintf(String, "%u WPM", gSubMenuSelection);
 			break;
 
-		case MENU_CWKEY : 
-			strcpy(String, gSubMenu_CWKEY[gSubMenuSelection]);
-			break;
 		
 		case MENU_CWTONE:	//ICOM, YAESU ABOUT MAX 1000Khz
 			sprintf(String, "%u Hz", gSubMenuSelection * 10);
@@ -639,12 +768,14 @@ void UI_DisplayMenu(void)
 			sprintf(String, "%u ms", gSubMenuSelection * 100);
 			break;
 
+#ifdef ENABLE_CEC_CW_ADC_MENU
 		case MENU_CWADC_PAD1_START : 	//,	//uint16_t CWKKEY_DIT_AdcFrom  = 3390;  //[EEPROM]
 		case MENU_CWADC_PAD2_START :	//uint16_t CWKKEY_DAH_AdcFrom  = 3580;  //[EEPROM]
 		case MENU_CWADC_BOTH_START :	//uint16_t CWKKEY_BOTH_AdcFrom = 3680;  //[EEPROM]
 		case MENU_CWADC_BOTH_END   : 	//uint16_t CWKKEY_BOTH_AdcTo   = 3750;  //[EEPROM]
 			sprintf(String, "%u", gSubMenuSelection * 10);
 			break;
+#endif
 
 //====================== END OF KD8CEC MENU
 
@@ -656,11 +787,6 @@ void UI_DisplayMenu(void)
 			}
 			break;
 
-		#ifdef ENABLE_AUDIO_BAR
-			case MENU_MIC_BAR:
-				strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
-				break;
-		#endif
 
 		case MENU_STEP: {
 			uint16_t step = gStepFrequencyTable[FREQUENCY_GetStepIdxFromSortedIdx(gSubMenuSelection)];
@@ -668,9 +794,6 @@ void UI_DisplayMenu(void)
 			break;
 		}
 
-		case MENU_TXP:
-			strcpy(String, gSubMenu_TXP[gSubMenuSelection]);
-			break;
 
 		case MENU_R_DCS:
 		case MENU_T_DCS:
@@ -692,9 +815,6 @@ void UI_DisplayMenu(void)
 			break;
 		}
 
-		case MENU_SFT_D:
-			strcpy(String, gSubMenu_SFT_D[gSubMenuSelection]);
-			break;
 
 		case MENU_OFFSET:
 			if (!gIsInSubMenu || gInputBoxIndex == 0)
@@ -714,13 +834,9 @@ void UI_DisplayMenu(void)
 			already_printed = true;
 			break;
 
-		case MENU_W_N:
-			strcpy(String, gSubMenu_W_N[gSubMenuSelection]);
-			break;
 
 #ifdef ENABLE_SCRAMBLER
 		case MENU_SCR:
-			strcpy(String, gSubMenu_SCRAMBLER[gSubMenuSelection]);
 			#if 1
 				if (gSubMenuSelection > 0 && gSetting_ScrambleEnable)
 					BK4819_EnableScramble(gSubMenuSelection - 1);
@@ -739,7 +855,6 @@ void UI_DisplayMenu(void)
 		#endif
 
 		case MENU_ABR:
-			strcpy(String, gSubMenu_BACKLIGHT[gSubMenuSelection]);
 			if(BACKLIGHT_GetBrightness() < 4)
 				BACKLIGHT_SetBrightness(4);
 			break;
@@ -753,9 +868,6 @@ void UI_DisplayMenu(void)
 				BACKLIGHT_SetBrightness(4);
 			break;
 
-		case MENU_AM:
-			strcpy(String, gModulationStr[gSubMenuSelection]);
-			break;
 
 #ifdef ENABLE_LOCK_MENU
 		case MENU_AUTOLK:
@@ -763,43 +875,7 @@ void UI_DisplayMenu(void)
 			break;
 #endif
 
-		case MENU_COMPAND:
-		case MENU_ABR_ON_TX_RX:
-			strcpy(String, gSubMenu_RX_TX[gSubMenuSelection]);
-			break;
 
-		#ifdef ENABLE_AM_FIX
-			case MENU_AM_FIX:
-		#endif
-#ifdef ENABLE_BCL			
-		case MENU_BCL:
-#endif		
-		case MENU_BEEP:
-		case MENU_S_ADD1:
-		case MENU_S_ADD2:
-		case MENU_STE:
-
-#ifdef ENABLE_DTMF_RECEIVE		
-		case MENU_D_ST:
-		case MENU_D_LIVE_DEC:
-#endif		
-#ifdef ENABLE_DTMF_CALLING
-		case MENU_D_DCD:
-#endif
-		#ifdef ENABLE_NOAA
-			case MENU_NOAA_S:
-		#endif
-		case MENU_HFDUALWATCH:
-		case MENU_350TX:
-		case MENU_200TX:
-		case MENU_500TX:
-		case MENU_350EN:
-
-#ifdef ENABLE_SCRAMBLER
-		case MENU_SCREN:
-#endif		
-			strcpy(String, gSubMenu_OFF_ON[gSubMenuSelection]);
-			break;
 
 		case MENU_MEM_CH:
 		case MENU_1_CALL:
@@ -876,31 +952,11 @@ void UI_DisplayMenu(void)
 			break;
 		}
 
-		case MENU_SAVE:
-			strcpy(String, gSubMenu_SAVE[gSubMenuSelection]);
-			break;
 
-		case MENU_TDR:
-			strcpy(String, gSubMenu_RXMode[gSubMenuSelection]);
-			break;
 
-		case MENU_TOT:
-			strcpy(String, gSubMenu_TOT[gSubMenuSelection]);
-			break;
 
-		#ifdef ENABLE_VOICE
-			case MENU_VOICE:
-				strcpy(String, gSubMenu_VOICE[gSubMenuSelection]);
-				break;
-		#endif
 
-		case MENU_SC_REV:
-			strcpy(String, gSubMenu_SC_REV[gSubMenuSelection]);
-			break;
 
-		case MENU_MDF:
-			strcpy(String, gSubMenu_MDF[gSubMenuSelection]);
-			break;
 
 		case MENU_RP_STE:
 			if (gSubMenuSelection == 0)
@@ -916,11 +972,6 @@ void UI_DisplayMenu(void)
 				strcpy(String, "ALL");
 			break;
 
-		#ifdef ENABLE_ALARM
-			case MENU_AL_MOD:
-				sprintf(String, gSubMenu_AL_MOD[gSubMenuSelection]);
-				break;
-		#endif
 
 #ifdef ENABLE_DTMF_CALLING
 		case MENU_ANI_ID:
@@ -937,9 +988,6 @@ void UI_DisplayMenu(void)
 			break;
 #endif
 #ifdef ENABLE_DTMF_CALLING
-		case MENU_D_RSP:
-			strcpy(String, gSubMenu_D_RSP[gSubMenuSelection]);
-			break;
 
 		case MENU_D_HOLD:
 			sprintf(String, "%ds", gSubMenuSelection);
@@ -951,13 +999,7 @@ void UI_DisplayMenu(void)
 			sprintf(String, "%d*10ms", gSubMenuSelection);
 			break;
 #endif
-		case MENU_PTT_ID:
-			strcpy(String, gSubMenu_PTT_ID[gSubMenuSelection]);
-			break;
 
-		case MENU_BAT_TXT:
-			strcpy(String, gSubMenu_BAT_TXT[gSubMenuSelection]);
-			break;
 
 #ifdef ENABLE_DTMF_CALLING
 		case MENU_D_LIST:
@@ -969,13 +1011,7 @@ void UI_DisplayMenu(void)
 			break;
 #endif
 
-		case MENU_PONMSG:
-			strcpy(String, gSubMenu_PONMSG[gSubMenuSelection]);
-			break;
 
-		case MENU_ROGER:
-			strcpy(String, gSubMenu_ROGER[gSubMenuSelection]);
-			break;
 
 		case MENU_VOL:
 			sprintf(String, "%u.%02uV\n%u%%",
@@ -983,18 +1019,13 @@ void UI_DisplayMenu(void)
 				BATTERY_VoltsToPercent(gBatteryVoltageAverage));
 			break;
 
-		case MENU_RESET:
-			strcpy(String, gSubMenu_RESET[gSubMenuSelection]);
-			break;
 
-		case MENU_F_LOCK:
 #ifdef ENABLE_10TIME_TRY_UNALL_LOCK
+		case MENU_F_LOCK:
 			if(!gIsInSubMenu && gUnlockAllTxConfCnt>0 && gUnlockAllTxConfCnt<10)
 				strcpy(String, "READ\nMANUAL");
-			else
-#endif			
-				strcpy(String, gSubMenu_F_LOCK[gSubMenuSelection]);
 			break;
+#endif
 
 		#ifdef ENABLE_F_CAL_MENU
 			case MENU_F_CALI:
@@ -1018,17 +1049,7 @@ void UI_DisplayMenu(void)
 			break;
 		}
 
-		case MENU_BATTYP:
-			strcpy(String, gSubMenu_BATTYP[gSubMenuSelection]);
-			break;
 
-		case MENU_F1SHRT:
-		case MENU_F1LONG:
-		case MENU_F2SHRT:
-		case MENU_F2LONG:
-		case MENU_MLONG:
-			strcpy(String, gSubMenu_SIDEFUNCTIONS[gSubMenuSelection].name);
-			break;
 
 	}
 

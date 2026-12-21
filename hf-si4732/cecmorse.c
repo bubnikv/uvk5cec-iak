@@ -54,6 +54,15 @@ void delay_background(int delayTime, int fromType)
   delay(delayTime);
 }
 
+/* Optional parts of CW TX (each only with ENABLE_CEC_CWTX):
+ *   ENABLE_CEC_CW_DECODE  shows the characters being keyed (decoded from the
+ *                         keyer timing), auto space, keys 1/2/3/5 (save DX call,
+ *                         clear, save QSO text, space)
+ *   ENABLE_CEC_CW_MEMORY  sends stored text: quick send (* then 0-9), UP/DOWN
+ *                         (DX call / my call); key 6 (saved QSO text) also needs
+ *                         ENABLE_CEC_CW_DECODE
+ */
+#ifdef ENABLE_CEC_CW_DECODE
 char DecodeMorseData(uint8_t *srcBuff, int dataLength, int * _decodeType)
 {
   //Find with A~Z
@@ -128,8 +137,10 @@ char DecodeMorseData(uint8_t *srcBuff, int dataLength, int * _decodeType)
 
   return 0;
 }
+#endif  // ENABLE_CEC_CW_DECODE
 
 
+#ifdef ENABLE_CEC_CW_MEMORY
 //Send 1 char
 void sendCWChar(char cwKeyChar)
 {
@@ -269,6 +280,7 @@ void SendMorseString(const char* sendBuff, int startIndex, int _Length)
   }
 
 }
+#endif  // ENABLE_CEC_CW_MEMORY
 
 //For Decode CW
 uint32_t lastPressKeyTime = 0;
@@ -279,6 +291,7 @@ uint8_t spaceCheck = 0;
 uint8_t TXStartByKey = 1; //0:Disabled , 1:Enabled
 
 
+#ifdef ENABLE_CEC_CW_EXTKEY
 uint16_t GetCWADC(void)
 {
 	//uint16_t readBuff[5] = {0};
@@ -299,10 +312,12 @@ uint16_t GetCWADC(void)
 
 	return maxReadValue;
 }
+#endif
 
 #define KEYBOARD_POLLING_MIN_INTERVAL 1 //ms
 uint8_t GetCWKeyStatus()
 {
+#ifdef ENABLE_CEC_CW_KEYPAD
   if (CW_KeyType == CW_KEYTYPE_KEYPAD_PDL || CW_KeyType == CW_KEYTYPE_KEYPAD_ST)
   {
     uint8_t isMenuPress = KEYBOARD_Poll() == KEY_MENU;
@@ -318,7 +333,9 @@ uint8_t GetCWKeyStatus()
       else
         return CWKEY_STATUS_IDLE;
   }
-  else
+#endif
+#ifdef ENABLE_CEC_CW_EXTKEY
+  if (CW_KeyType == CW_KEYTYPE_PADDLE || CW_KeyType == CW_KEYTYPE_STRAIGHT)
   {
       uint16_t readVal = GetCWADC();
     /*
@@ -340,6 +357,8 @@ uint8_t GetCWKeyStatus()
       else
         return CWKEY_STATUS_IDLE;
   }
+#endif
+  return CWKEY_STATUS_IDLE;   // key type "+PC": no key on the radio
 }
 
 
@@ -368,10 +387,14 @@ void CWKeyUp(void)
 
 void InitRX1Mode(void)
 {
+#ifdef ENABLE_CEC_CW_EXTKEY
   if (CW_KeyType == CW_KEYTYPE_PADDLE || CW_KeyType == CW_KEYTYPE_STRAIGHT )
     SetRX1Mode(2);   //0: GPIO, 1:UART, 2:ADC, 3 : UART 9600 FOR GPS
   else  //DEFAULT
     SetRX1Mode(1);   //0: GPIO, 1:UART, 2:ADC, 3 : UART 9600 FOR GPS
+#endif
+  // Without an external key the mic-jack pin is never switched to ADC,
+  // so it stays in its UART setup and nothing needs restoring.
 
   /*
   if (CW_KeyType == CW_KEYTYPE_PADDLE || CW_KeyType == CW_KEYTYPE_KEYPAD_ST )
@@ -391,7 +414,9 @@ void InitCWMode(uint8_t _cwMode)
   //Set CW Mode
   CW_Mode            = _cwMode;
 
+#ifdef ENABLE_CEC_CW_DECODE
   memset(arPressKey, 5, sizeof(arPressKey));
+#endif
 /*
 #define CW_KEYTYPE_KEYPAD_PDL 0   //COMBINATION PTT AND MENU KEY
 #define CW_KEYTYPE_KEYPAD_ST  1   //KEYPAD STRAIGHT PTT OR MENU KEY BUT TERRIBLE PERFORMANCE JUST TOY I CONCIDER FOR REMOVE THIS MENU
@@ -453,6 +478,7 @@ void StoreCWMemory(int channelIndex, char * _srcBuff, uint8_t srcLen)
 }
 */
 
+#ifdef ENABLE_CEC_CW_MEMORY
 //cwMessageIndex : 0~ 9 and 100 (CW QSO DATA)
 void PlayCWMemory(int cwMessageIndex)
 {
@@ -538,6 +564,7 @@ arm-none-eabi-size firmware
     }
   }
 }
+#endif  // ENABLE_CEC_CW_MEMORY
 
 uint8_t autoSpaceCheck = 1;
 uint8_t isHoldMode = 0;
@@ -549,6 +576,10 @@ uint8_t isHoldMode = 0;
 //void CWTXStart(uint8_t isDecoding, void (*_cWDecodedChar)(char , int, int, int), uint8_t justStart)
 void CWTXStart(uint8_t isDecoding, uint8_t justStart)
 {
+#ifndef ENABLE_CEC_CW_DECODE
+  (void)isDecoding;
+#endif
+
   //TX Start at Main Screen
   if (gScreenToDisplay != DISPLAY_MAIN )
     return;
@@ -706,6 +737,7 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
         */
         SYSTEM_DelayMs(500);
 
+#ifdef ENABLE_CEC_CW_MEMORY
         //Change TX Screen Mode
         if (Key == KEY_STAR)
         {
@@ -720,9 +752,19 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
             PlayCWMemory(RIGINFO_MSG_CWMSG0 + Key);
         }
         else
+#endif
         {
             //SYSTEM_DelayMs(500);
-          if (Key == KEY_1)   //Quick Save DX.Call for CW Message 0~ 10
+          if (Key == KEY_4)
+          {
+            isHoldMode = ! isHoldMode;
+          }
+          else if (isHoldMode && Key == KEY_EXIT)
+          {
+            break;
+          }
+#ifdef ENABLE_CEC_CW_DECODE
+          else if (Key == KEY_1)   //Quick Save DX.Call for CW Message 0~ 10
           {
             CWDecodedChar(' ', 50, autoSpaceCheck, cwTXScreenMode);
           }
@@ -772,10 +814,6 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
             */
 
           }
-          else if (Key == KEY_4)
-          {
-            isHoldMode = ! isHoldMode;
-          }
           else if (Key == KEY_5)
           {
             if (autoSpaceCheck)
@@ -803,26 +841,26 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
 
             }
           }
+#ifdef ENABLE_CEC_CW_MEMORY
           else if (Key == KEY_6)  //
           {
-            //PLAY CURRENT QSO DATA
+            //PLAY CURRENT QSO DATA (saved with key 3)
             PlayCWMemory(100);
           }
+#endif
+#endif  // ENABLE_CEC_CW_DECODE
+#ifdef ENABLE_CEC_CW_MEMORY
           else if (Key == KEY_UP)  //
           {
-            //PLAY CURRENT QSO DATA
+            //PLAY DX CALL
             PlayCWMemory(RIGINFO_MSG_DXCALL);
           }
           else if (Key == KEY_DOWN)  //
           {
-            //PLAY CURRENT QSO DATA
+            //PLAY MY CALL
             PlayCWMemory(RIGINFO_MSG_MYCALL);
           }
-
-          else if (isHoldMode && Key == KEY_EXIT)
-          {
-            break;
-          }          
+#endif
         }
       }
 
@@ -863,8 +901,10 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
 
         lastPressKeyTime = millis10();
 
-        if (isDecoding == 1)      
+#ifdef ENABLE_CEC_CW_DECODE
+        if (isDecoding == 1)
           arPressKey[pressKeyIndex++] = 1;
+#endif
 
         SYSTEM_DelayMs(CW_SPEED);
       }
@@ -876,14 +916,17 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
         SYSTEM_DelayMs(CW_SPEED);
         CWKeyUp();
         lastPressKeyTime = millis10();
-        
-        if (isDecoding == 1)      
+
+#ifdef ENABLE_CEC_CW_DECODE
+        if (isDecoding == 1)
           arPressKey[pressKeyIndex++] = 0;
+#endif
 
         SYSTEM_DelayMs(CW_SPEED);
       }
-      
-      //Just CWN Mode 
+
+#ifdef ENABLE_CEC_CW_DECODE
+      //Just CWN Mode
       if (isDecoding == 1 /* && CWMode == CWMODE_CWN */)
       {
         if (pressKeyIndex > 0 &&  lastPressKeyTime + CW_DECODE_INTERVAL < millis10())
@@ -913,6 +956,7 @@ void CWTXStart(uint8_t isDecoding, uint8_t justStart)
           pressKeyIndex = 0;
         }
       }
+#endif  // ENABLE_CEC_CW_DECODE
     }
 
     if ((! isHoldMode) && (millis10() - lastPressKeyTime >  (CW_TXDelay * 10) )) //MAX 250 * 10 = 2.5Secnd
