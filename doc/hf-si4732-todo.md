@@ -89,6 +89,22 @@ What can be switched off: `ENABLE_AM_FIX` about 664 B, `ENABLE_AUDIO_BAR` 376,
 - [ ] **`waitToSend()` and `SI4735_getStatus()` can loop forever** when the chip doesn't answer
   [code]. Limit to 2000 x 300 us (600 ms, since POWER_UP may take 500 ms) and 3 status retries.
   Also `Wire_Read()` returns 0xFF when nothing was received, which looks like "ready".
+  The same retry-while-`ERR` loop is in `getFirmware()` and `queryLibraryId()`, and 0xFF has
+  the `ERR` bit set, so without a chip these two never return [code]. `getFirmware()` runs
+  right after the "Wait" screen in `SI4735_setup1()`: this matches the "freezes on Wait"
+  reports (issues 67, 71). Limit their retries too, check the address ACK that
+  `I2C_Write()` already returns, and show "SI4732 not found" instead of hanging.
+- [ ] **A frequency read of 0 is stored** [code]. `CEC_Radio_DrawScreen()` copies the value
+  read back from the chip into `CurrentAMFreq` / `CurrentFMFreq`. A 0 (chip not ready,
+  bad reset line) becomes 150 kHz or 70.00 MHz at the next mode change, because
+  `SI4735_setAM()` / `SI4735_setFM()` replace an out-of-range start frequency with the band
+  minimum. This matches issue 72 ("shows 0, then 70 MHz after a key"). Ignore a read of 0
+  and keep the last good value.
+- [ ] **Both side keys raise the attenuation** (issue 66) [code]: the LNA function cycles
+  0, 1, 5, 15, 26, AGC on, whichever side key is pressed (comment "same changed by any key").
+  SIDE2 should go the other way.
+- [ ] **The step label is wrong by a factor of 10 in FM** [code]: FM frequencies are in
+  10 kHz units, but `STEP:%5dKhz` prints `currentStep` as kHz (100 kHz shows as "10Khz").
 - [ ] UP/DOWN near the band edge with a large step: the chip refuses the frequency instead of
   wrapping [sim]: from 29,995 kHz with a 10 kHz step it stays put.
 - [ ] Label "Khz" should be "kHz".
@@ -205,15 +221,36 @@ static void ApplyAudio(void)
   **Risk:** a v0.41 user reported "a fairly loud click" from the S-meter update and asked to
   disable it, which may be why it is commented out. Make it optional, or read less often, or
   only after tuning. The same applies to squelch and automatic attenuation. Check the reading with a large BFO offset [try].
+  Before blaming the S-meter, check the keypad scan (section 7): it already puts START/STOP
+  edges on the SI4732's I2C lines about 100 times per second.
 - [ ] 9 kHz step for European medium and long wave.
 - [ ] Seek in AM/FM (hold STAR): properties 0x3400-0x3404 or 0x1400-0x1404, then poll; any key
   cancels. Compiled, not simulated. The chip can't seek in SSB. RESONIK does that in software:
   1 kHz steps, stop 4 dB above the lowest RSSI seen, give up after 200 kHz.
 - [ ] Battery percentage. The HF screen has no low-battery warning at all today.
-- [ ] Calibration **per band** rather than one value scaled with the frequency. F4HXN measured
-  about +70 Hz on 40 m and -57 to -70 Hz on 20 m on one ATS Mini, which no single ppm value
-  can fix. Measure our radio on a few time signals first; the scaled version (20 B) is only
-  worth it if the error really grows with frequency.
+- [ ] Crystal calibration **scaled with the frequency** (20 B): one ppm value, applied as
+  BFO correction -ppm x f in SSB and CW. The UV-K5 reports in the KD8CEC issues grow with
+  frequency, about 100 ppm everywhere:
+
+  | Issue | Frequency | Reported error | Error |
+  |---|---:|---:|---:|
+  | 83 | 5 MHz | about 500 Hz | about 100 ppm |
+  | 83 | 10 MHz | about 1 kHz | about 100 ppm |
+  | 77 | 14 MHz | 1.49 kHz | about 106 ppm |
+  | 80 | 14 MHz | about 1.4 kHz | about 100 ppm |
+
+  The ppm column is calculated from the reported values. Such an error comes from the
+  32.768 kHz crystal and its load capacitors, so one value per radio fixes all bands. A
+  per-band trim is a possible later addition: F4HXN measured about +70 Hz on 40 m and -57 to
+  -70 Hz on 20 m on one ATS Mini, which no single ppm value fixes, but that residual is
+  about 20 times smaller than the UV-K5 error. Confirm on our radio with a few time signals.
+  The value fits into `SI4735_ROM2` (its unused `xtalAdjVal` field).
+- [ ] Remember the mode when leaving the HF screen [code]. Every entry runs
+  `SetSI4735Mode(MODE_FM)` then `SetSI4735Mode(MODE_AM)`, and `SI4735_ROM1` has no mode
+  field, so USB/LSB/CW is lost. A spare byte in `SI4735_ROM2` is enough.
+- [ ] Mode per entry in the band list (issue 83: 5.505 MHz USB is recalled as AM, because
+  the mode comes from `swband[].currentMode`). Lower priority than the default mode per
+  band below, since only one frequency per band is stored.
 - [ ] Jump through normal memory channels below 30 MHz (needs no new EEPROM). Compiled only.
   Check first that channels below 18 MHz can be stored at all.
 - [ ] Squelch on SNR for AM/FM. Doesn't work in SSB, where the SNR reads 0.
@@ -244,6 +281,16 @@ static void ApplyAudio(void)
 - [ ] Put the BK4819 to sleep while the HF screen is open: less current, maybe less noise.
   Not with `HF_DualWatch`. Check that reception returns on exit.
 - [ ] Noise from the backlight PWM (1 kHz): compare brightness levels on a weak signal.
+- [ ] Clicks from the keypad scan [try]. Keypad columns 4 and 5 are PA10/PA11, the I2C
+  clock and data lines (`driver/gpio.h`). The HF loop calls `KEYBOARD_Poll()` about every
+  10 ms, and each call drives these lines and ends with `I2C_Stop()`, so the SI4732 sees
+  bus activity about 100 times per second. Users blame the S-meter for ticking (issues 58,
+  59), but its periodic read is commented out. Test: scan every 50 ms in the HF loop, or
+  scan only row 0 (side keys, no PA10/PA11 edges) between full scans, and listen on a weak
+  signal.
+- [ ] SI4732 volume is fixed at 63 in the HF screen (`SI4735_setVolume(63)`); only
+  `HF_DualVol` is adjustable. Issue 80 reports distorted FM broadcast audio. Try a lower
+  fixed value or a setting [try].
 - [ ] Coarse crystal correction with 0x0201 (about 30 ppm per step). A hamskey.com reader
   fixed a 3 kHz error with 10 pF crystal capacitors.
 
